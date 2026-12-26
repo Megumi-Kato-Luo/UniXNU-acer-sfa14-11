@@ -1,0 +1,8 @@
+﻿instance_id,uid,role,note
+ACPI\QTEC0001\3,3,keyboard,COL01 is HID Keyboard Device
+ACPI\QTEC0002\3,3,touchpad,COL01 HID mouse, COL02 touchpad
+HID\QTEC0001&COL01,1,keyboard_column,HID Keyboard Device
+HID\QTEC0002&COL02,2,touchpad_column,HID compliant touchpad
+registry_device_parameters,both,common,CommandRegister=34; DeviceResetNotificationEnabled=1; EnhancedPowerManagementEnabled=1; FirmwareIdentified=1; LegacyTouchScaling=0
+parent_bus,unknown,unknown,Win32_PnPEntity.Parent empty; pnputil /enum-devicetree no output
+bus_enumerated,1;2;4;5;6;8;9,i2c_bus,UID 3 and 7 not present as bus devices

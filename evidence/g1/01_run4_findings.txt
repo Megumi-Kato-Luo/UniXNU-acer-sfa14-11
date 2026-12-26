@@ -1,0 +1,34 @@
+G1 四跑（v4 一次成功）脱敏摘要 —— 原件 evidence/g1/run4/*.txt（UTF-16LE，含 EUI64/盘串号/Wi-Fi MAC，发布前须脱敏）
+捕获 2026-12-25 19:44（本地），UEFI Shell 2.2（edk2-stable202608, pbatard 构建）；固件 UEFI 2.90，INSYDE Corp.（Acer 固件厂第一次直接实锤）。
+
+1. 存储驱动与句柄全集（G1 五缺口全部闭合）
+   - NvmExpressDxe（驱动表 #105，"NVM Express Driver"）；设备 "NVM Express Controller"（handle 0x164）。
+   - 整盘 handle 0x165，DiskInfo 串 "<serial redacted>-KINGSTON OM8PGP41024Q-A0"
+     ——型号串与既有记录 Kingston OM8PGP41024Q-A0 固件级吻合（行为级型号确认）。
+   - 整盘协议集：DiskIO2 / DiskIO / StorageSecurityCommand / BlockIo2 / BlockIO / DiskInfo
+     ——BlockIo2（对齐/64 位 IO）可用；StorageSecurityCommand 属擦除类，列入红线（绝不触碰）。
+   - BLK 别名（本轮）：BLK2 整盘、BLK3 HD1(Recovery)、BLK4 HD2(ESP,=FS4 FAT)、BLK5 HD3、BLK6 HD4；
+     USB 盘 BLK0 整盘 + BLK1 HD1(=FS3, GPT 起 0x800 量 0xE6D800)。
+   - GPT 分区 GUID（文本版为准，修正前两轮 OCR）：
+     HD1=8E0F70BA-02BC-4079-BC05-6376ACC7EC64、HD2=874BF997-8EF2-488B-BD4D-EAF80234AA18、
+     HD3=083781B3-801F-4BD4-8A4F-10BBEC469AC7、HD4=C73B8CBB-194D-497A-9C8F-17D72405EC62。
+   - SimpleFileSystem 只发布在 HD2/ESP（FS4）——Recovery/Basic/BasicData 是 NTFS，固件 FAT 驱动不认。
+     ⇒ S2b 的 APFS 内容必须走 raw BlockIo 按 LBA 读；loader 可按上表 GUID 匹配。
+2. 内存布局（S2b 暂存规划输入）
+   - Available 共 31.02 GiB；最大连续块 0x000000880000000-0x0000000FFFFFFFFF = 30 GiB（>34 GiB 物理地址段）。
+   - 4 GiB 以下最大连续块约 445 MiB（0xA8000000-0xC3D3BFFF）；另有 280/98/84 MiB 块。
+   - 设计推断：固件 NvmExpressDxe 的 DMA 对高地址缓冲的支持未知（SMMU/64 位 PRP 均可，但 X1E 侧行为未测），
+     loader 分配暂存缓冲优先在 4 GiB 下凑块、不够再用高地址连续段；30 GiB 段对 range-limited 暂存绰绰有余。
+3. 网络副收获（记入第 5 块）
+   - "QCA UEFI WLAN Controller"（handle 0x162，drivers 里带 X 标志）；
+     设备路径 PcieRoot(0x4)/Pci(0x0,0x0)/Pci(0x0,0x0)/MAC(00-D6-CB-XX-XX-XX)/Wi-Fi()/IPv4/IPv6 + VenHw(9FB1A1F3-...)。
+     ⇒ 固件自带 Wi-Fi SNP 栈（与 MCFG seg4/Wi-Fi SID 0x40100 互锁）。当前路线不用，记为调试期候选能力。
+4. 其他观察
+   - VenHw(7CCE9C94-983F-4D0A-8143-B6C05545B223) 家族：BLK7 整设备 + 约 77 个 LBA 级小分区（部分带 FAT/FS 别名），
+     身份未定（疑似固件配置/UFS 仿真类虚拟块设备；搜索无公开结果）。对 S2b 无碍——loader 匹配条件
+     （PcieRoot(0x6)+NVMe 路径）天然排除它；列为"待查、勿误选为目标盘"。
+   - FS0/FS1=Fv（固件卷 FAT）、FS2=MemoryMapped RAM 盘；U 盘=FS3（run2/3 的 mkdir 落点疑点就此解除——都在 U 盘上）。
+   - map 与 map -r 输出相同（该 Shell map 默认递归）。
+5. 探针元数据
+   - G1 wrote logs to FS3:\g1（v4 成功行，顺带给出 U 盘 FS 字母）。
+   - 别名注意：本轮 FS0/FS1 都挂着别名 F0（固件卷），脚本/文档里引用 fs 别名要用 FSx 全名。

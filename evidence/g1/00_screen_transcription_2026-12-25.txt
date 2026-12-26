@@ -1,0 +1,70 @@
+G1 首轮上机（2026-12-25，UEFI Shell 2.2-26H2）——开机自动 banner 的 map 输出人工转写
+来源：目标机屏幕照片（照片原件含 NVMe EUI64，脱敏后才可发布；转写本身已脱敏）。
+照片里脚本在第 3 行中止（startup.nsh 的 if 语法错误，见负结果第 16 条），11 份日志未写出；
+以下信息全部来自 Shell 启动时自带的映射输出 + 一行提示。EUI64 已遮蔽为 <EUI64 redacted>。
+
+可辨认行（屏幕上方被裁掉的部分用 ... 表示）：
+
+  .../PcieRoot(0x6)/Pci(0x1c,0x0)/Pci(0x0,0x0)/NVMe(0x1,...)     <- 被裁行,身份未知
+  BLK3: PcieRoot(0x6)/Pci(0x0,0x0)/Pci(0x0,0x0)/NVMe(0x1,<EUI64 redacted>)/HD1,GPT,<part GUID 8E0F70BA-...>,0x800,0x200000)
+  BLK5: 同上 NVMe 路径/HD3,GPT,<part GUID 0837B1B3-...>,0x282800,<size OCR 不可靠>)
+  BLK7: 同上 NVMe 路径/HD4,GPT,<part GUID C7368E8B-...>,0x5E380D00,0x18FFF800)
+  BLK0: Pci(0x83,0x0)/USB(0x6,0x0)/USB(0x0,0x0)                   <- 本次启动 U 盘自身
+
+与 evidence/partitions.csv 的字节级互锁（LBA=512B）:
+  HD1 起 0x800(=2048) 量 0x200000(=2097152 -> 1,073,741,824 B) = 分区 1 Recovery   [精确吻合]
+  HD3 起 0x282800(=2631680 -> 1,347,420,160 B)                = 分区 3 offset     [起点精确吻合; 量字段照片读数不可靠]
+  HD4 量 0x18FFF800(=419428352 -> 214,747,316,224 B)          = 分区 4 size       [精确吻合]
+  HD2/整盘句柄:照片被裁,未见。
+
+关键结论(单轮实机,UEFI Shell 侧行为级):
+  1. 原厂 UEFI 自带 NVMe 驱动并为内部盘发布 EFI_BLOCK_IO(G1 主问题就此判定为"是")。
+  2. 设备路径 PcieRoot(0x6) + Pci(0x0,0x0) 桥 + Pci(0x0,0x0) 端点 + NVMe(0x1,...):
+     根复合体 UID 6 = G7 的 PNP0A08\6 = MCFG segment 6;端点 dev0 fn0 实机确认;
+     命名空间 ID = 1。EUI64 属序列号派生标识,已脱敏。
+  3. 固件按 GPT 分区逐个发布 BlockIo(至少 HD1/HD3/HD4),loader 可按分区 GUID 直接定位。
+  4. USB U 盘自身也有 BlockIo(BLK0)——顺带佐证 S2a 的 USB 引导介质形态。
+  5. Secure Boot:管理员 Confirm-SecureBootUEFI = False(A1 收口,与既有记录一致;
+     这也是未签名的 Shell 能直接引导的原因,无需改动固件设置)。
+
+待补(脚本已修,重跑写全 11 份日志):驱动清单(驱动名/版本)、整盘与 HD2 句柄、
+devtree、memmap(暂存缓冲规划)、drivers 里 NvmExpressDxe 的确切名字。
+
+--- 二跑（同日 18:59，修复版脚本仍失败，但 banner 读数完整；照片清晰）---
+原件：evidence/raw/G1_shell_screen_run2_2026-12-25.jpg（含未脱敏 EUI64，发布前须处理）。EUI64 两轮一致（已脱敏）。
+
+  BLK2: PcieRoot(0x6)/Pci(0x0,0x0)/Pci(0x0,0x0)/NVMe(0x1,<EUI64>)                      <- 整盘句柄,无 HD 后缀
+  BLK3: .../HD1,GPT,<8E0F70BA-...>,0x800,0x200000)
+  BLK5: .../HD3,GPT,<0837B1B3-...>,0x282800,0x5E13A800)
+  BLK6: .../HD4,GPT,<C7368E8B-...>,0x5E3BD000,0x18FFF800)
+  BLK0: Pci(0x83,0x0)/USB(0x6,0x0)/USB(0x0,0x0)
+
+LBA 六项全部与 partitions.csv 字节级精确吻合（512B/扇区）：
+  HD1 起+量 = p1 偏移+尺寸；HD3 起+量 = p3 偏移+尺寸；HD4 起+量 = p4 偏移+尺寸；
+  且 HD4 起 = HD3 起+HD3 量（p4 紧随 p3,自洽）。一跑的 0x5E380D00 为 OCR 误读,以本次为准。
+
+新增结论：
+  1. **整盘 BlockIo 存在（BLK2）**：loader 可按 LBA 任意区间读取（三 APFS 窗+Data 种子的原方案成立，
+     不必受"只有分区句柄"限制）。
+  2. **BLK 别名编号跨启动不稳定**（HD4 两轮 BLK7→BLK6）：loader 合同必须按
+     设备路径（PcieRoot(0x6)/…/NVMe）与 GPT 分区 GUID 匹配,禁止硬编码 BLKx。
+  3. BLK1/BLK4（及一跑顶部含 Pci(0x1c,0x0) 的被裁行）身份仍未定,推测其一为 HD2/ESP;三跑日志解决。
+脚本二跑失败：`version` 在 Shell 2.x 不存在（应 `ver`）；`mkdir g1` 失败后重定向报错致中止
+（"Unable to redirect file. Script Error Status: Invalid Parameter (line number 6)"）——v3 已修并加文件系统显式选择。
+
+--- 三跑（同日 19:20，v3 脚本，方言错误但全程未中止；banner 与二跑一致）---
+原件:evidence/raw/G1_shell_screen_run3_2026-12-25.jpg(含未脱敏 EUI64)。
+BLK2/BLK3/BLK5/BLK6/BLK0 与二跑逐字一致(BLK 编号在二、三跑稳定;一跑 BLK7 变化说明跨启动漂移是真实属性而非 OCR 误差)。
+v3 屏幕报错逐行:
+  set: too many arguments.   (×2: 初始化和一次 FS 命中——恰好证明 4 个候选里恰有 1 卷含 startup.nsh,选盘思路本身对)
+  writing logs to g1          (echo 里 %G1FS% 展开为空,证实未设值)
+  '%G1FS%' is not recognized  (裸变量行未能切盘)
+  Directory 'g1' unable to create.  (在未切盘的"当前卷"上 mkdir 失败或已存在——哪一卷未定,见 runbook 核查项)
+  echo: Unknown flag '-'      (echo 参数里独立的 - 被当旗标)
+脚本跑完未中止(mkdir/echo 类错误非致命;v2 的"失败重定向"才是致命)。v4 改为无变量、逐卷绝对路径、
+以 startup.nsh 存在性作写入门禁(只有 U 盘有该文件,物理排除向内部盘写)。
+
+--- 更正（四跑文本日志为准）---
+前两轮转写的 GPT 分区 GUID 存在 OCR 误差，文本版正确值（见 01_run4_findings.txt）：
+HD1 GUID 第4段 BC05（非 BC06）；HD3 083781B3-…（非 0837B1B3-…）；HD4 C73B8CBB-…（非 C7368E8B-…）。
+LBA 六项读数无误（本就与 partitions.csv 精确吻合）。

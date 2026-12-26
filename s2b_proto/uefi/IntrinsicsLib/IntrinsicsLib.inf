@@ -1,0 +1,19 @@
+## @file
+#  Compiler intrinsics shim (memcpy/memset/memmove/memcmp) for the
+#  AARCH64 GCC build of the S2b prototype. See IntrinsicsLib.c.
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = S2bIntrinsicsLib
+  FILE_GUID                      = 6b2f4b39-6d2e-4f2a-9a4e-2f5c0b2b0004
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = CompilerIntrinsicsLib
+
+[Packages]
+  MdePkg/MdePkg.dec
+  S2bProto.dec
+
+[Sources]
+  IntrinsicsLib.c

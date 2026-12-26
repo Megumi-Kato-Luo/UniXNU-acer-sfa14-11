@@ -1,0 +1,36 @@
+# S2b stage manifest (ASCII). Lives on the boot ESP at \S2B\manifest.txt,
+# same volume as the loader. NEVER put disk serials or NVMe EUI64 here
+# (redaction rule, interface doc section 3).
+#
+# Keys:
+#   kernel      path of the XNU kernel on this volume            (required)
+#   darwinboot  path of the payload DarwinBoot.efi               (required)
+#   part        GPT partition GUID (lowercase text) of the       (channel A)
+#               source partition on the internal NVMe
+#   win         partition-relative LBA window, inclusive         (optional;
+#               "<firstLba> <lastLba>", default = whole partition)
+#   winb        channel B window: "<partGuid> <lbaOff> <lbaCount>" (one or
+#               more; presence selects channel B, LBA offsets/counts
+#               decimal, partition-relative)
+#   args        kernel boot-args string                          (optional)
+#   out         ESP filename for the diagnostic staged blob      (optional,
+#               channel A only)
+#   stageonly   "1" = mechanism round: run the FULL staging path (locate,
+#               GPT, read, pack/handoff, digests, diagnostics to ESP) but do
+#               NOT patch the .adt and do NOT start DarwinBoot; halt on
+#               screen. kernel/darwinboot lines may be omitted.
+#
+# Channel pairing (interface doc 4A-7): a channel-A pack pre-places the
+# PackedRAMDisk slot (adt_slots.py place); a channel-B pack must NOT
+# (DarwinBoot rejects input-less slots): place --no-packedramdisk.
+
+kernel     Payloads/kernel.macho
+darwinboot Payloads/DarwinBoot.efi
+part       083781b3-801f-4bd4-8a4f-10bbec469ac7
+args       -v debug
+out        \S2B\staged.dbr
+
+# Channel B example (commented; uncomment to switch, and pack the ADT with
+# --no-packedramdisk):
+# winb     c73b8cbb-194d-497a-9c8f-17d72405ec62 0 2097152
+# winb     c73b8cbb-194d-497a-9c8f-17d72405ec62 8388608 65536

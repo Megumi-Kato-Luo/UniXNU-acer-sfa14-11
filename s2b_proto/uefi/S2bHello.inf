@@ -1,0 +1,24 @@
+## @file
+#  Minimal boot-capability control image (see S2bHello.c).
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = S2bHello
+  FILE_GUID                      = 6b2f4b39-6d2e-4f2a-9a4e-2f5c0b2b0006
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = S2bHelloMain
+
+[Packages]
+  MdePkg/MdePkg.dec
+  S2bProto.dec
+
+[LibraryClasses]
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+  CompilerIntrinsicsLib
+
+[Sources]
+  S2bHello.c

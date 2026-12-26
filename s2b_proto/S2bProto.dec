@@ -1,0 +1,14 @@
+## @file
+#  S2b prototype package declaration (empty surface; exists so the edk2
+#  build can register s2b_proto/ as a package root).
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = S2bProto
+  PACKAGE_GUID                   = 6b2f4b39-6d2e-4f2a-9a4e-2f5c0b2b0003
+  PACKAGE_VERSION                = 0.1
+
+[LibraryClasses]
+  # board-provided shim; upstream no longer ships ArmPkg CompilerIntrinsicsLib
+  CompilerIntrinsicsLib|Include/CompilerIntrinsicsLib.h

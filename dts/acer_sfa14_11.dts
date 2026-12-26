@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// 占位骨架，按基线 `dts/yoga_slim7x.dts`（ccmd16/UniXNU-yoga-slim7x, HEAD
+// 2ad5ffd9a88fc9cc5e6eb3a124ef29a65edeb5f5）的独立最小树结构写：基线文件不 include 任何
+// dtsi，只有 model/compatible、cpus、psci、memory、soc + intc。
+// 因此本文件不使用 Linux 的 `&label` 覆盖写法。
+//
+// 取值来源与证据等级（逐段标注）：
+//   [W] 单轮实机（Windows 侧观测）—— 目标机 2026-12-23
+//   [S] 源码审查 —— mainline commit 7bde0047368525887368ddf112ab590d2da6ea45
+//       （arch/arm64/boot/dts/qcom/x1e78100-acer-sfa14-11.dts，社区派生文件，89.7% 行与
+//        T14s DTSI 相同，见 docs/NEGATIVE_RESULTS.md 第 7 条）。[S] 不等于本板实机。
+//   [B] 基线沿用 —— 结构对照，不作为本板事实
+// 实机确认后，把 [S] 升为实机等级并回填 docs/HARDWARE_FACTS.md。
+
+/dts-v1/;
+
+/ {
+	model = "Acer Swift Go Pro AI SFA14-11-QWU1";
+	// [S] mainline qcom.yaml 第 1296 行；[W] Windows 设备名为 X1E78100
+	compatible = "acer,swift-go-sfa14-11", "qcom,x1e78100", "qcom,x1e80100";
+	#address-cells = <2>;
+	#size-cells = <2>;
+	interrupt-parent = <&intc>;
+
+	cpus {
+		#address-cells = <2>;
+		#size-cells = <0>;
+		// [S] mainline 记 19.2 MHz ARM Generic Timer；基线 board.toml 传 timebase-hz=24000000。
+		// 二者冲突，需判定后二选一。本板实机未测。
+		timebase-frequency = <19200000>;
+
+		// [B] 基线 12 核 3 簇（Aff2 前缀 0x0 / 0x10000 / 0x20000）。
+		// 被复用的 sm8750 feed 的 SMP 补丁按 8 核 2 簇，需确认是否支持 12 核 3 簇。
+		cpu0: cpu@0 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x0>; enable-method = "psci"; };
+		cpu1: cpu@100 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x100>; enable-method = "psci"; };
+		cpu2: cpu@200 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x200>; enable-method = "psci"; };
+		cpu3: cpu@300 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x300>; enable-method = "psci"; };
+		cpu4: cpu@10000 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x10000>; enable-method = "psci"; };
+		cpu5: cpu@10100 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x10100>; enable-method = "psci"; };
+		cpu6: cpu@10200 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x10200>; enable-method = "psci"; };
+		cpu7: cpu@10300 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x10300>; enable-method = "psci"; };
+		cpu8: cpu@20000 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x20000>; enable-method = "psci"; };
+		cpu9: cpu@20100 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x20100>; enable-method = "psci"; };
+		cpu10: cpu@20200 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x20200>; enable-method = "psci"; };
+		cpu11: cpu@20300 { device_type = "cpu"; compatible = "qcom,oryon"; reg = <0x0 0x20300>; enable-method = "psci"; };
+	};
+
+	psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	// [B] 沿用基线：覆盖 X1E 完整 32 GiB 物理 DRAM 跨度（0x80000000..0x10_8000_0000），
+	// 含高位 DRAM 窗口 0x8_8000_4000..0xa_0000_4000，使 gDramBase/gDramSize 认到 owned DRAM。
+	// 本板 [W] 只有"31.3 GiB 可用"，实际 owned 范围需实机核对。
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x10 0x00000000>;
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		intc: interrupt-controller@17000000 {
+			compatible = "arm,gic-v3";
+			unixnu,adt-name = "intc";
+			#interrupt-cells = <3>;
+			#address-cells = <0>;
+			interrupt-controller;
+			redistributor-stride = <0x0 0x40000>;
+			reg = <0x0 0x17000000 0x0 0x10000>,
+			      <0x0 0x17080000 0x0 0x300000>;
+			interrupts = <1 9 0x4>;
+		};
+	};
+
+	chosen {
+		// [S] mainline acer 文件用 stdout-path = "serial0:115200n8"（serial0 = &uart21）。
+		// 本板 [W] 未确认调试串口；XNU 侧 console 走 GOP（vc-text=1）。保留待定。
+	};
+};
+
+// 输入（I2C-HID）。基线 DTS 无任何 I2C 或 HID 节点（见 docs/NEGATIVE_RESULTS.md 第 9 条），
+// 以下取值全部来自 mainline acer 文件（[S]，派生自 T14s DTSI）。与历史"都在 i2c-1"冲突，
+// 与 Windows 侧 _UID 枚举（无 UID 0 的总线设备）不吻合。实机前只能作为参考值。
+qup_i2c0: i2c@b80000 {
+	// [S] mainline hamoa.dtsi：QUPV3 Wrap0 SE0，qcom,geni-i2c
+	compatible = "qcom,geni-i2c";
+	reg = <0x0 0x00b80000 0x0 0x4000>;
+	interrupts = <GIC_SPI 373 IRQ_TYPE_LEVEL_HIGH>;	// [S]
+	clocks = <&gcc GCC_QUPV3_WRAP0_S0_CLK>;		// [S]
+	clock-frequency = <400000>;			// [S]
+	power-domains = <&rpmhpd RPMHPD_CX>;		// [S]
+
+	// [S] 总线上的两个 HID 设备，继承自 T14s DTSI（原文件在同段列出多个候选型号）
+	touchpad@2c {
+		compatible = "hid-over-i2c";
+		reg = <0x2c>;				// [S] 参考，未实机
+		hid-descr-addr = <0x20>;		// [S] 参考，未实机
+		interrupts-extended = <&tlmm 3 IRQ_TYPE_LEVEL_LOW>;	// [S] gpio3 = tpad_default
+		wakeup-source;
+	};
+
+	keyboard@3a {
+		compatible = "hid-over-i2c";
+		reg = <0x3a>;				// [S] 参考，未实机（历史记录的 048D:8987 与此无对应关系）
+		hid-descr-addr = <0x01>;		// [S] 参考，未实机
+		interrupts-extended = <&tlmm 67 IRQ_TYPE_LEVEL_LOW>;	// [S] gpio67 = kybd_default
+		wakeup-source;
+	};
+};
+
+// 显示。[W] 面板 BOE0A92，物理 30x19 cm；2560x1600 @ 120 Hz 为历史记录，未验证。
+// [S] mainline acer 文件：&mdss_dp3 + edp-panel（无型号），pwm 背光 &pm8550_pwm 通道 3、
+// 周期 500000 ns，enable-gpios pmc8380_3_gpios 4，背光供电 VBL9 3.6 V（pmc8380_3_gpios 10），
+// 面板供电 vreg_edp_3p3。T14s 用 &pmk8550_pwm 通道 0，此处是 acer 差异点。
+// XNU 侧硬门槛走 GOP（GopFramebuffer），DSE/ADM 背光路径与 120 Hz 节拍未验证。
+
+// 音频。[W] Windows 只见 Slimbus（ADSP DEV_0C0F），未见 SoundWire 节点。
+// [S] mainline acer 文件按 SoundWire 写：wcd9385-codec（复位 gpio191）经 swr1/swr2 连
+// lpass_rxmacro/lpass_txmacro；扬声器经 swr0/swr3 连 lpass_wsamacro/lpass_wsa2macro；
+// DMIC 走 MIC BIAS3。控制总线归属与 LPASS pinctrl clock 状态待实机确认。
+
+// 网络。[W] FastConnect 7800（WCN7850），蓝牙走 UART。
+// [S] mainline acer 文件：&pcie4_port0 的 wifi@0，compatible = "pci17cb,1107"；
+// 复位 GPIO 146、唤醒 GPIO 148；wlan-enable GPIO 117、bt-enable GPIO 116；
+// wcn7850-pmu 供电 vreg_wcn_0p95 / vreg_wcn_1p9 / vreg_wcn_3p3。
+// 固件变体（hmt 或 hsp）未确认。
+
+// 存储与 PCIe 主机层。[W] Kingston OM8PGP41024Q-A0，4 分区；Windows 侧只见磁盘对象，
+// 没有 PCI 身份（待采 G7）。[S] mainline acer 文件：NVMe 在 &pcie6a，vddpe-3v3-supply = <&vreg_nvme>
+// （fixed 3.3 V，使能脚 gpio18 `nvme_reg_en`，regulator-boot-on）；`&pcie6a_port0` 复位 GPIO 152（PERST#）、
+// 唤醒 GPIO 154（WAKE#）；pinctrl `pcie6a_default` 里 gpio153 = function "pcie6a_clk"（CLKREQ#）。
+// [S] mainline hamoa.dtsi 的 pcie6a：reg = PARF 0x01bf8000+0x3000, DBI 0x70000000+0xf20,
+// ELBI 0x70000f40+0xa8, ATU 0x70001000+0x1000, CONFIG 0x70100000+0x100000, MHI 0x01bfb000+0x1000；
+// ranges = IO 0x70200000+0x100000, MEM32 0x70300000+0x3d00000；num-lanes 4；linux,pci-domain 6；
+// msi-map = <0x0 &gic_its 0xe0000 0x10000>（ITS 0x17040000）；doorbell SPI 773/774/837-842、global SPI 672、
+// legacy INTA-D = SPI 843/844/845/772；clocks 七个 GCC_PCIE_6A_*；resets GCC_PCIE_6A_BCR 与
+// GCC_PCIE_6A_LINK_DOWN_BCR；power-domains GCC_PCIE_6A_GDSC；status = "disabled"。
+// PHY：phy@1bfc000（qcom,x1e80100-qmp-gen4x4-pcie-phy，0x01bfc000+0x2000 与 0x01bfe000+0x2000，
+// GCC_PCIE_6_PHY_GDSC，RCHNG 100 MHz，qcom,4ln-config-sel = <&tcsr 0x1a000 0>，
+// 供电 vreg_l1d_0p8 / vreg_l2j_1p2）。
+// 注意：mainline DT 的 pcie6a 不带 iommus；但本板走 UEFI+ACPI，基线的 IORT 研究表明 PCIe 端点 DMA
+// 经一个 SMMUv3（Wi-Fi SID 0x40100、storage SID 0x60100）。本板的 SID 必须由本板 IORT 读出（G8），
+// 不能照抄。详见 docs/NVME_PCIE_PLAN.md 与 docs/NEGATIVE_RESULTS.md 第 13、14 条。
+// 本节在 PCIe 组件存在前保持注释形态：基线独立最小树没有 gcc / tcsr / rpmhpd 节点，
+// 直接写引用会让本文件不可编译。

@@ -1,0 +1,56 @@
+# Acer Swift Go Pro AI SFA14-11-QWU1 (X1E-78-100) macOS 27.3 native EL1 4 KiB kernel defconfig
+# 派生自基线 configs/yoga_slim7x_macos_defconfig（ccmd16/UniXNU-yoga-slim7x,
+# HEAD 2ad5ffd9a88fc9cc5e6eb3a124ef29a65edeb5f5，快照 evidence/baseline/yoga_slim7x_macos_defconfig）。
+# 符号逐条来自基线，是"可沿用"级；值里带 TBD 的必须换成本板实机值，不能照抄基线值。
+# 本文件仍不是可构建配置：需要在固定版本的 UniXNU 上跑 `./unixnu defconfig acer_sfa14_11_macos_defconfig -D <设备仓库>` 才算构建单测。
+
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_SOURCE_CORECRYPTO14=y
+CONFIG_XNU_SOURCE_PTHREAD=y
+
+# 基线 finding：macos-27.3 上用 source crypto bootstrap（os 默认 prelinked 会丢掉 OSKext 用到的 prng_random）。
+# 该结论属于基线板的实机结果，本板需复现或按本板构建报告改写。
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
+
+# 基线按板名写死 force_load 归档。本板改名后同步改名（2026-12-27）：
+# 去掉基线的 libShengSourceStorage（那是 Yoga 的 USB/UFS 源存储路径，本板 R2 根=RamBlock）；
+# stage1 stubs 归档对应 board/tools/build-acer-sfa14-11-stage1-stubs.py（当前骨架）。
+# s2b 通道 B 适配类归档将在 build-s2b-staging.py 接线后追加。
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/acer_sfa14_11_stage1_stubs/libAcerSfa1411Stage1Stubs.a"
+
+CONFIG_XNU_ARM_DT_PLATFORM=y
+CONFIG_XNU_ARMCPU=y
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+CONFIG_XNU_BOOT_PROGRESS=n
+# GPU 链为软目标，R2 之后再接（Adreno740/NativeMetal 未入 components，这里同步关）。
+CONFIG_XNU_NATIVE_ADRENO=n
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+# 本板 R2 根 = RamBlock；基线的 source storage（USB/UFS）不启用。
+CONFIG_XNU_SOURCE_STORAGE=n
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
+
+CONFIG_XNU_OWNER_ROOT_AUDIT=y
+CONFIG_XNU_OWNER_ROOT_TRUST=y
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+
+# 基线的 UUID 是 Yoga 自己数据卷的值，不是板级通用值。本板必须用本板数据卷的 UUID。
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="TBD-from-this-board-data-volume"
+
+CONFIG_XNU_OWNER_CRYPTEX_FILES=n
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+
+# 本板与基线的实际差异点（构建前逐项确认，逐条对应 docs/TODO_EVIDENCE.md）：
+#   C1/D2  I2C 控制器实例号与 HID 描述符地址（当前只有 mainline 参考值，见 board/i2c-map.md）
+#   C3/M10 音频控制总线（Slimbus 或 SoundWire）与 LPASS pinctrl clock
+#   C4/M12 GPU 与 SMMU 基址、SPI 通道（hfi/gmu 的 SPI 号未确认）、stream id
+#   C5/M4  WLAN 模组变体（hmt 或 hsp）与 PCI 中断
+#   M1     根卷：基线先走外置 USB（QcomDwc3），本板硬门槛是内部 NVMe。走 PCIe NVMe 需要
+#          确认 ShengUfs 与 source storage 在本板的选择与挂载顺序
+#   M2     面板初始化与亮度控制（DSE 或 ADM 路径）
+#   M11    core sleep 注册与否
+#   时间基准 19.2 MHz（mainline 与基线 README）与 timebase-hz=24000000（基线 board.toml）冲突，需判定
+#   CPU 拓扑 12 核 3 簇（基线 DTS），被复用的 sm8750 feed SMP 补丁按 8 核 2 簇，需确认

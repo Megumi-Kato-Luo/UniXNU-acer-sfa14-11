@@ -1,0 +1,21 @@
+# 占位 feeds。两个 pin 照基线 feeds.toml（ccmd16/UniXNU-yoga-slim7x HEAD
+# 2ad5ffd9a88fc9cc5e6eb3a124ef29a65edeb5f5，快照 evidence/baseline/feeds.toml），
+# 是"可沿用"级，不代表本板已验证。
+
+[[source]]
+name = "sm8750"
+kind = "soc"
+git = "https://github.com/IssacL04/UniXNU-sm8750-common.git"
+commit = "feaa135df4763e3c19a155402e6b17b124a12e13"
+# 该 feed 描述的是 SM8750（Adreno 830、Gen8 GMU）的共享 GICv3、19.2 MHz timer、UFS/GCC、SMMU 资源，
+# CPU 拓扑 8 核 2 簇。本板是 A7xx 的 Adreno X1-85、12 核 3 簇，GPU 走 Adreno740 + NativeMetal。
+# 只复用被实际用到的符号与节点，不假设其 GPU 节点或簇数适用于本板。见 docs/NEGATIVE_RESULTS.md 第 10 条。
+
+[[source]]
+name = "Sm8550Platform"
+kind = "kit"
+git = "https://github.com/UniXNU/UniXNU-sm8550-common.git"
+commit = "a9f45dc60c035084b95463781538380f4c3606c9"
+path = "kits/Sm8550Platform"
+# 基线按 sparse path 钉住，使 preflight 能解析 Adreno740 的头文件与源码依赖而不编 SM8550 GMU 代码。
+# 本板的 kit 名（acer-sfa14-11）与是否保留该 kit 需在组件目录（catalog）里确认。

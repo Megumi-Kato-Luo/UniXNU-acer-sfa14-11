@@ -1,0 +1,165 @@
+schema_version = 2
+
+# 字段结构照 ccmd16/UniXNU-yoga-slim7x Format 2（HEAD 2ad5ffd9a88fc9cc5e6eb3a124ef29a65edeb5f5，
+# 快照 evidence/baseline/board.toml）。除下面标注"已核实"的项外，值均为基线沿用（结构对照），
+# 状态为未验证。每条给出出处与证据等级。
+
+[board]
+name = "acer-sfa14-11"
+soc = "X1E-78-100"
+# 已核实（源码审查）：基线把该 feed 作为共享资源复用（GICv3、19.2 MHz timer、UFS/GCC、SMMU），
+# 来源是小米 Pad 8 Pro 的移植。该 feed 本身描述 SM8750（Adreno 830、Gen8 GMU，CPU 8 核 2 簇），
+# 本板是 A7xx 的 Adreno X1-85 且为 12 核 3 簇。不能据此推定本板 GPU 节点、SMMU 行为或簇数。
+soc_source = "sm8750"
+os_profile = "macos-27.3-26C5035r"
+description = "Acer Swift Go Pro AI SFA14-11-QWU1 (Snapdragon X Elite X1E-78-100, Adreno X1-85): native EL1 4 KiB macOS 27.3 bring-up via stock ARM64 UEFI"
+kit = "acer-sfa14-11"
+example = false
+
+[components]
+# R2 范围（docs/R2_XNU_BUILD.md §4 条目 2）：去掉 ShengUfs（本板无 UFS，目录内也没有
+# PCIe NVMe 实现——S2c 再补）；GPU 链（Adreno740/NativeMetal）是软目标，R2 之后再接。
+# VerifiedRoot 入列（defconfig 的 OWNER_* 全开需要它，与 sheng 板选择一致）。
+include = [
+  "ArmDTPlatform",
+  "ArmCpu",
+  "GopFramebuffer",
+  "RamBlock",
+  "VerifiedRoot",
+  "SoftwareAES",
+  "XnuPrelink",
+  "DarwinBoot",
+]
+# 待确认后再加入选择（目录中有实现，本板尚未确认接线）：
+#   GeniI2c（QUP I2C 控制器）与 ShengHidInput（键盘/触控板）
+#   ShengBacklight 与 DisplayTimingProbe（亮度路径；本板是 PWM 还是 DSE/ADM 未判定）
+#   QcomDwc3（外置 USB 根卷与外部 HID 的前置）
+#   Ath12kWifi 与 QcaBluetooth（网络硬门槛；蓝牙走 UART）
+#   ArmSmmu4K（4 KiB GPU 页表；本板 CPU 也是 4 KiB，模式与基线不同）
+#   Adreno740 与 NativeMetal（软目标 GPU；R3+）
+
+[kernel]
+defconfig = "acer_sfa14_11_macos_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8750.config", "os:configs/macos.config"]
+patch_series = ["arch:patches/xnu/series", "device:patches/xnu/hamoa-series", "os:patches/xnu/series", "device:patches/xnu/series"]
+# 设备归档脚本在 board/tools/（build-s2b-staging.py 为通道 B 内核侧正式落点，
+# 当前为骨架、会响亮拒绝；corecrypto/libpthread 沿用基线角色，脚本内容基线快照
+# 未含，首轮 build smoke 时按 kit 机制补齐）。
+archives = [
+  "build-acer-sfa14-11-stage1-stubs.py",
+  "build-s2b-staging.py",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+]
+[kernel.embedded_components]
+RamBlock = "build-s2b-staging.py"
+# 待定：12 核 3 簇 SMP 由 device:patches/xnu/hamoa-series（hamoa-oryon-smp）覆盖——
+# 与本板同 SoC（X1E-78-100）的基线已在用；本板重放属 build-time TODO。
+
+[device_tree]
+source = "device:dts/acer_sfa14_11.dts"
+include_dirs = ["device:dts"]
+
+[adt.chosen.u32]
+# 已核实（源码审查，基线沿用）：X1E 无 Apple CTRR，XNU 需要 TUNABLES 处的显式 32 位能力。
+kernel-ctrr-to-be-enabled = 0
+
+[adt.defaults.u32]
+# 未验证：本板能否注册 core sleep。基线 Yoga 无 core sleep 注册，先按 1 保留。
+sleep-disabled = 1
+# 已核实（源码审查，基线沿用）：无 Apple PMGR、SEP、DCP，报虚拟平台以免 AMFI 等 ApplePMGRNub。
+vmm-present = 1
+# 待定：基线的 kern.maxvnodes=99328 是按 Yoga 的 6 GiB owned window 算的（6 GiB / 64 KiB + 1024）。
+# 本板 owned window 未测（Windows 侧只看到 31.3 GiB 可用），不能照抄。
+
+[adt.chosen.acer-gpu.u32]
+# 已核实（单轮实机，Windows 侧）：chip-id 对应本板 Adreno X1-85。
+chip-id = 0x43050c01
+
+# 已核实（源码审查）：以下基址与尺寸与 mainline torvalds/linux 204d9a62039b78714199e4e77b03d07618af1f3e
+# 的 arch/arm64/boot/dts/qcom/hamoa.dtsi 一致（gpu@3d00000、gmu@3d6a000、adreno_smmu@3da0000、
+# gpucc@3d90000）。这是外部源码一致性，不是本板实机通过。
+gpu-base = 0x03d00000
+gpu-size = 0x40000
+gmu-base = 0x03d6a000
+gmu-size = 0x35000
+smmu-base = 0x03da0000
+smmu-size = 0x40000
+gpucc-base = 0x03d90000
+gpucc-size = 0xa000
+
+# 已核实（源码审查）：gpu-spi = 300 与 hamoa.dtsi 的 interrupts = <GIC_SPI 300 ...> 一致；
+# 三个 sid（0、1、5）与 iommus 的 GPU 0/1 与 GMU 5 一致。
+gpu-spi = 300
+gpu-sid = 0
+lpac-sid = 1
+gmu-sid = 5
+
+# 未验证：hfi-spi 与 gmu-spi（304、305）只有基线值，hamoa.dtsi 只给 interrupt-names，无 SPI 号可对照。
+hfi-spi = 304
+gmu-spi = 305
+
+# 待定：被动资源发现方式沿用基线（/chosen 下只读，不改 GIC arm-io 翻译窗口，不编 SM8550 寄存器）。
+
+[payload]
+volume = "SFA1411"
+size_mib = 200
+loader = "payload"
+title = "UniXNU macOS 27.3 (Acer Swift Go Pro AI SFA14-11)"
+# R2 最小 boot-args 集（基线中与 USB-CDC/GPU/进度桩绑定的项一律不带）。
+# timebase-hz 判定依据（2026-12-27）：本板 GTDT 的 CntFreqBase=0xFFFFFFFF（固件未指定，
+# 以 CNTFRQ_EL0 复位值为准，见 evidence/acpi/GTDT.bin 与 docs/ACPI_TABLES.md §4）；
+# 基线在同 SoC（X1E-78-100）实机跑 24000000。待 round-35+ 的 S2bStage cntfrq_el0 打印
+# 给出本板直接证据后复核，不一致就改。
+kernel_args = [
+  "-v",
+  "serial=0",
+  "vc-text=1",
+  "timebase-hz=24000000",
+  "timebase-user=1",
+  "cs-lazy=1",
+  "debug=0x14e",
+  "sched_preemption_disable_debug_mode=0",
+  "interrupt-masked-debug-mode=0",
+  "smp=1",
+  "armcpu-self-ipi=1",
+  # Cold-boot mapping budget on native 4 KiB bootstrap (same policy as baseline).
+  "window-auto=0",
+  "use_contiguous_hint=0",
+  "exec-log=1",
+  # GPU deferred past R2 (soft target): keep graphics off the critical path.
+  "offline-mobile-graphics-load=1",
+  "offline-iogpu-load=1",
+  "no-lc=1",
+  "fb-bgra=1",
+]
+# 待定：text_fixups 基线是 WindowServer 的 DSC 补丁（GPU 软目标相关），R2 不带。
+
+[payload.adt]
+# chip_id 沿用基线值（同 SoC 家族）；本板复核属 build-time TODO。
+chip_id = "6050"
+# 本板平台种子（docs/R2_XNU_BUILD.md §4 条目 8）：hex 自定 = "SFA1"，档案在此记录。
+unique_chip_id = "53464131"
+packed_data_ramdisk = true
+# 保守占位（基线 6 GiB）。G1 memmap 实见 30 GiB 连续块 + 4 GiB 下 ~445 MiB；
+# porting.toml 规则：设定任何 vnode/内存上限前先在设备上确认 owned window。
+owned_memory_size = "0x180000000"
+owned_memory_excluded_ranges = 64
+owned_memory_outside_ranges = 64
+loader_inputs = true
+
+[payload.runtime]
+target = "macos27"
+build = "26C5035r"
+data_seed_tool = "scripts/make-macos-data-seed.py"
+# 本板整盘 1 TB（partitions.csv），data_gib 待装机规划定；先用基线 64 作占位。
+data_gib = 64
+skip_setup = false
+boot_shims = false
+gpu_addon = false
+
+[package]
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"macos-27.3-26C5035r" = "acer_sfa14_11_macos_defconfig"

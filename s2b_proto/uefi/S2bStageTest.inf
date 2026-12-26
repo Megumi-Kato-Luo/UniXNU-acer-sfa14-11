@@ -1,0 +1,62 @@
+## @file
+#  S2b prototype thin UEFI layer (channel A staging + DarwinBoot handoff).
+#  Design-inference + compile level only; never run on the target board yet.
+#  See s2b_proto/README.md and docs/S2B_RAMBLOCK_INTERFACE.md.
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = S2bStageTest
+  FILE_GUID                      = 6b2f4b39-6d2e-4f2a-9a4e-2f5c0b2b0005
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = S2bStageMain
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+  BaseLib
+  BaseMemoryLib
+  MemoryAllocationLib
+  DevicePathLib
+  CompilerIntrinsicsLib
+
+[Sources]
+  S2bStage.c
+  ../s2b_std.h
+  ../identify.c
+  ../identify.h
+  ../gpt.c
+  ../gpt.h
+  ../crc32.c
+  ../crc32.h
+  ../dbrdisk1.c
+  ../dbrdisk1.h
+  ../rbdesc.c
+  ../rbdesc.h
+  ../adt.c
+  ../adt.h
+  ../sha256.c
+  ../sha256.h
+
+[Protocols]
+  gEfiBlockIoProtocolGuid             ## CONSUMES (ReadBlocks only, red line)
+  gEfiDevicePathProtocolGuid          ## CONSUMES
+  gEfiLoadedImageProtocolGuid         ## CONSUMES
+  gEfiSimpleFileSystemProtocolGuid    ## CONSUMES
+
+[Guids]
+  gEfiFileInfoGuid                    ## CONSUMES (ADT in-place patch)
+
+# Note: the UniXNU loader protocol GUID is declared locally in S2bStageTest.c
+# (copied from the pinned snapshot evidence/baseline/unixnu-app/UniXNULoader.h,
+# ccmd16/UniXNU @ 0ae5817064e64896e2bdb1b73ec5bbce6d7d68ff) because the
+# upstream .dec is not vendored into this prototype.
+
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DS2B_UEFI -DS2B_TEST_ANY_NVME
+  MSFT:*_*_*_CC_FLAGS = /DS2B_UEFI /DS2B_TEST_ANY_NVME

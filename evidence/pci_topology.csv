@@ -1,0 +1,7 @@
+﻿object,pnp_instance_id,friendly_name,parent_chain_up,note
+nvme_disk,"NVME\NVMEDISK&VEN_2646&SUBSYS_2646&MN_KINGSTON_OM8PGP41024Q-A0&SN_<redacted>&REV_ELFK0S.6\<redacted>",KINGSTON OM8PGP41024Q-A0,"Win32_DiskDrive: Index 0, InterfaceType SCSI, Size 1024209543168","Instance ID embeds the drive serial; redacted in this file. Captured 2026-12-24, single device round (Windows side)."
+nvme_controller,"PCI\VEN_2646&DEV_501B&SUBSYS_501B2646&REV_00\4&3606b996&0&0000",Standard NVM Express Controller,"root port below",Vendor 0x2646 is Kingston Technology; external Linux probes of the same model also report 2646:501b. Instance tail 0&0000 means device 0 function 0; the bus number is not shown by Windows.
+root_port_a,"PCI\VEN_17CB&DEV_0111&SUBSYS_00000000&REV_00\3&71811bb&0&00",PCI Express Root Port,"ACPI\PNP0A08\6","Qualcomm root port hosting the NVMe controller"
+root_port_b,"PCI\VEN_17CB&DEV_0111 (second instance; full ID truncated by Format-Table output)",PCI Express Root Port,"(not expanded in this round)",Hosts the Wi-Fi endpoint per the device list
+root_complex,ACPI\PNP0A08\6,PCI Express Root Complex,"ACPI_HAL\PNP0C08\0 -> ROOT\ARM64_HAL\0000","Instance number 6 matches mainline linux,pci-domain = <6> (pcie6a). Supporting signal only, not an IORT fact."
+wifi_endpoint,"PCI\VEN_17CB&DEV_1107&SUBSYS_80011EA... (truncated in output)",Qualcomm FastConnect 7800 Wi-Fi 7 HBS,"(not expanded in this round)","Confirms device ID 17cb:1107 against the baseline README; full SUBSYS and instance need a separate query if required."

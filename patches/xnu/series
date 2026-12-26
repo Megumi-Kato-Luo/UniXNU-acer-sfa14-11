@@ -1,0 +1,19 @@
+# Device-layer XNU patches for acer-sfa14-11 (application order). Provenance:
+# file-for-file reuse from ccmd16/UniXNU-yoga-slim7x @ 2ad5ffd9 (snapshot
+# evidence/baseline/repo/patches/xnu), same SoC X1E-78-100. Three baseline
+# patches are intentionally NOT included at R2 skeleton stage:
+#   yoga-usb-storage-runtime.patch   (USB/UFS root path; our root = RamBlock)
+#   yoga-launch-progress.patch       (pairs with stage1 progress stubs archive)
+#   yoga-gui-progress.patch          (GPU/Metal soft target, deferred past R2)
+#   yoga-user-l0.patch               (baseline experiment; not needed for R2)
+# Whether each applies cleanly on THIS board is a build-time TODO (level:
+# baseline device-record A/B, pending our first kernel build).
+yoga-arm-init-markers.patch
+macos-4k-stack-alignment.patch
+yoga-early-boot-log.patch
+yoga-boot-diagnostics.patch
+defer-early-media-publication.patch
+yoga-macos-4k-va.patch
+yoga-macos-startup.patch
+yoga-console-scroll.patch
+yoga-mmio-guard.patch

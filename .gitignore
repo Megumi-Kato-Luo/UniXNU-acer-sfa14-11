@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+*.pyc
+staged*.dbr
+handoff.bin
+UniXNU/
+evidence/build/**/Build/
+evidence/upstream/edk2-inc/
+evidence/upstream/toolchain/

@@ -1,0 +1,9 @@
+# Device-layer SMP/power series for X1E-78-100 boards. Reused verbatim from the
+# Yoga baseline device repo (ccmd16/UniXNU-yoga-slim7x @ 2ad5ffd9, snapshot
+# evidence/baseline/repo/patches/xnu/hamoa-series): this board carries the SAME
+# SoC (X1E-78-100, 12 Oryon cores in 3 clusters), so the sm8750-feed concern in
+# board/board.toml comments (8 cores/2 clusters) does not apply here - the
+# baseline itself is 12c/3c on this SoC. Reapplication on OUR board is a
+# build-time TODO (evidence: baseline A/B, not this board yet).
+arch:../../../patches/xnu/sheng-platform-power.patch
+hamoa-oryon-smp.patch

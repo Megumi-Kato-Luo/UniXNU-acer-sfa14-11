@@ -1,0 +1,32 @@
+﻿category,name,instance_id
+cpu,Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Oryon(TM) CPU,multiple core instances
+gpu,Qualcomm(R) Adreno(TM) X1-85 GPU,present
+npu,Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Hexagon(TM) NPU,present (dropped in project scope)
+wifi,Qualcomm(R) FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter,present
+bluetooth,Qualcomm FastConnect 7800 Dual Bluetooth Adapter,present
+bluetooth_transport,Qualcomm(R) Bluetooth UART Transport Driver,present
+audio_adsp,Qualcomm(R) Audio DSP Subsystem Device,ACPI\QCOM0C1B\2
+audio_acx,Qualcomm(R) Aqstic(TM) ACX Audio Device,present
+audio_slimbus,Qualcomm(R) Slimbus Device,ADSP\VEN_QCOM&DEV_0C0F&SUBSYS_180B1025
+audio_calib,Qualcomm(R) Aqstic(TM) Audio DSP and Calibration Manager,ADSP\VEN_QCOM&DEV_0C22&SUBSYS_180B1025
+audio_output,Speaker (Qualcomm(R) Aqstic(TM) Audio Adapter Device),present
+audio_input,Microphone array (Qualcomm(R) Aqstic(TM) ACX Static Endpoints Audio Device),present
+input_keyboard,I2C HID device,ACPI\QTEC0001\3
+input_keyboard_col,HID Keyboard Device,HID\QTEC0001&COL01
+input_touchpad,I2C HID device,ACPI\QTEC0002\3
+input_touchpad_col,HID compliant touchpad,HID\QTEC0002&COL02
+input_mouse_col,HID compliant mouse,HID\QTEC0002&COL01
+i2c_bus,Qualcomm(R) I2C Bus Device,ACPI\QCOM0C10\1
+i2c_bus,Qualcomm(R) I2C Bus Device,ACPI\QCOM0C10\2
+i2c_bus,Qualcomm(R) I2C Bus Device,ACPI\QCOM0C10\4
+i2c_bus,Qualcomm(R) I2C Bus Device,ACPI\QCOM0C10\5
+i2c_bus,Qualcomm(R) I2C Bus Device,ACPI\QCOM0C10\6
+i2c_bus,Qualcomm(R) I2C Bus Device,ACPI\QCOM0C10\8
+i2c_bus,Qualcomm(R) I2C Bus Device,ACPI\QCOM0C10\9
+display_panel,BOE 0A92,DISPLAY\BOE0A92
+display_size_cm,30 x 19,WmiMonitorBasicDisplayParams
+memory_gib,31.3,Win32_ComputerSystem
+storage,KINGSTON OM8PGP41024Q-A0,Win32_DiskDrive (4 partitions)
+firmware_bios,QCOM   - 8380,version 1.00 released 2024-06-07
+secure_boot,not readable this round,administrator required
+esp_content,not readable this round,administrator required

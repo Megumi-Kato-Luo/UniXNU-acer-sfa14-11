@@ -1,0 +1,5 @@
+﻿partition_number,size_bytes,offset_bytes,type,is_hidden
+1,1073741824,1048576,Recovery,true
+2,272629760,1074790400,System,true
+3,808113405952,1347420160,Basic,false
+4,214747316224,809460826112,Basic,false

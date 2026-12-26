@@ -1,0 +1,5 @@
+# S2B mechanism round R1-A (channel A). Copy this file to the stick as \S2B\manifest.txt
+stageonly  1
+part       874bf997-8ef2-488b-bd4d-eaf80234aa18
+win        0 65535
+out        \S2B\staged.dbr
