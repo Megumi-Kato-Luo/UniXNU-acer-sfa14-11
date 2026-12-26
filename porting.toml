@@ -30,7 +30,7 @@ findings = [
 ]
 completion = ["Device repo stood up at the workspace root (board.toml/feeds.toml/configs/dts/patches/tools all at repo root; Format 2). Kit defconfig + status resolve cleanly for this board (2026-12-27): 186 patches across four series layers, all refs pinned (xnu ac9718fb1af6, edk2 cfb93724a06f, sm8750 feaa135df476). F1/F2 resolved at source-review level; time base re-opened then narrowed by GTDT CntFreqBase=0xFFFFFFFF (unspecified; CNTFRQ_EL0 is the source of truth)."]
 limits = ["No board kernel built yet; the kit runs were resolution-only (defconfig/status/check). Hardware: NOT RUN."]
-next_action = ["Configuration close-out: run scripts/porting-record.py check --device . green (needs this repo committed to git so host/device evidence carries commit revisions - owner to confirm git identity). Then host decision A/B/C (docs/R2_XNU_BUILD.md section 2; A recommended) and the first ./unixnu build kernel smoke, wiring tools/build-acer-sfa14-11-stage1-stubs.py symbol sets from link errors and build-s2b-staging.py anchors (O1-O4)."]
+next_action = ["Configuration CLOSED (defconfig + status + porting-record check all green 2026-12-27; repo published as Megumi-Kato-Luo/UniXNU-acer-sfa14-11). Next: host decision A/B/C (docs/R2_XNU_BUILD.md section 2; A recommended), then first ./unixnu build kernel smoke, wiring tools/build-acer-sfa14-11-stage1-stubs.py symbol sets from link errors and build-s2b-staging.py anchors (O1-O4)."]
 evidence = [
   { kind = "source", revision = "2ad5ffd9a88fc9cc5e6eb3a124ef29a65edeb5f5", reference = "evidence/baseline/yoga_slim7x_macos_defconfig", result = "Full file read (1154 bytes); 24 symbols, board-specific values identified." },
   { kind = "source", revision = "2ad5ffd9a88fc9cc5e6eb3a124ef29a65edeb5f5", reference = "board.toml", result = "Format 2 sections and adt blocks read (4405 bytes); field semantics matched to board/board.toml." },
@@ -40,6 +40,7 @@ evidence = [
   { kind = "source", revision = "2ad5ffd9a88fc9cc5e6eb3a124ef29a65edeb5f5", reference = "evidence/baseline/repo/tools/pack-stage1-esp.py", result = "Default kernel_args carry timebase-hz=19200000; board.toml overrides with 24000000." },
   { kind = "host", command = "./unixnu defconfig acer_sfa14_11_macos_defconfig -D ../Macos && ./unixnu status -D ../Macos (kit UniXNU @ ef97191f9624513d043f72de91f778d8e3f4f3d3, 2026-12-27)", revision = "ef97191f9624513d043f72de91f778d8e3f4f3d3", reference = "configs/acer_sfa14_11_macos_defconfig", result = "defconfig emitted .config; status resolved the full module/patch matrix (186 patches incl. device series; all refs pinned)." },
   { kind = "source", revision = "ef97191f9624513d043f72de91f778d8e3f4f3d3", reference = "docs/R2_XNU_BUILD.md", result = "Record schema read: 13 required areas; host/device evidence needs command + 40-hex commit revision; component closure checked against components.toml." },
+  { kind = "host", command = "python3 scripts/porting-record.py check --device ../Macos (kit @ ef97191f9624513d043f72de91f778d8e3f4f3d3, 2026-12-27)", revision = "ef97191f9624513d043f72de91f778d8e3f4f3d3", reference = "porting.toml", result = "14 structured areas checked - PASS; all host/device evidence bound to real commits and in-repo files." },
 ]
 
 [[area]]
@@ -371,4 +372,5 @@ next_action = ["Round-35: add cntfrq_el0 print to S2bStage and confirm time base
 evidence = [
   { kind = "device", command = "docs/S2B_RUNBOOK.md (rounds 25-37 photo chain)", revision = "f7b4c8f4e20d0f6ca98afa613b1539d83c951e4d", reference = "evidence/raw/S2B_R1A_success_2026-12-27.jpg", result = "Full success ladder photographed and hashed; seeds read back and matched host computation." },
   { kind = "source", revision = "n/a", reference = "docs/NEGATIVE_RESULTS.md", result = "17 negative-result entries in target/method/observation/boundary/retest format, incl. shell-dialect and tooling traps." },
+  { kind = "host", command = "shasum -a 256 evidence/raw/S2B_*.jpg && probe validate/identity/handoff on returned artifacts (2026-12-26/27 rounds)", revision = "f7b4c8f4e20d0f6ca98afa613b1539d83c951e4d", reference = "docs/S2B_RUNBOOK.md", result = "photo -> transfer -> hash -> independent parse pipeline exercised every round; seeds matched cross-side." },
 ]
