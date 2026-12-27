@@ -2,21 +2,25 @@
 
 状态级别：bundle v2 已实机首跑（菜单→DarwinBoot→内核文本→`PE_init_iokit` 窗口内 panic，
 见 `evidence/build/r2-plain-panic-analysis-2026-12-27.md`）；v3 加入 `native-panic-live-esr`
-补丁（panic 首两行打印硬件现场 ESR/FAR/SP/SPSR），实跑解码后**根因锁定=SoftwareAES 钉死绑定悬空**
-（ADDENDUM 1/2）。本节工件为 **v4**=绑定修复轮：本仓绑定器从 profile 钉死原始 kc derive 全部
-22 个 IOAESAccelerator 绑定（主机验证：旧钉死值 0 残留、11/11 所需符号在新镜像 symtab 命中、
-`__TEXT_EXEC` 碎片与原始 kc 逐字节一致、镜像大小与 v3 相同）。
+补丁（panic 首两行打印硬件现场 ESR/FAR/SP/SPSR），实跑解码后**根因①=SoftwareAES 钉死绑定悬空**
+（ADDENDUM 1/2）；v4=本仓绑定器修复轮，实机确认**旧站点消失**（启动 23 s→59.8 s，根 kext
+meta 注册链完整走完），新现场②锁定**根因②=DTS intc 携带 Linux 惯例 `interrupts` 属性 →
+IODT NULL parent**（ADDENDUM 3）。本节工件为 **v5**=DTS 修复轮：仅重打包（kernel 不变），
+ADT 由修正后的 DTS 重生成（`interrupts`/`interrupt-parent` 两属性按 kit fdt2adt 规则一并消失，
+与基线可启动配置一致）。
+证据规则沿用全局约定：照片→回传→哈希入 `evidence/raw/`；两侧哈希必须**同 boot 闭环**
+（固件每次 boot 重写 ESP 上的 `PersistentInfo.bin`，跨 boot 内容哈希必变）。
 
-## 0. 工件（主机已产出并验证；v4 目录 `out/acer-sfa14-11/esp-2026-12-27c/`）
+## 0. 工件（主机已产出并验证；v5 目录 `out/acer-sfa14-11/esp-2026-12-27d/`）
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
 | `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519`（不变） |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd`（不变） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f` |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,548 | `2a6fe43e0eb92024ecdcb21ca8cc6ec09e86f43761f4ba9566d453e2f647cf98` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,640 | `7050eb420d4b028fd8192125be508e39e949b2db6dc9f223028cdc0fb577e2d2` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f`（=v4） |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,548 | `49c025ea71a5dd3d6f94b914a751d53411994a3dbe9d572df38a9f1fb1977e16` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f`（=v4） |
+| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,552 | `252613ff9ae9b545efe2455a09bce74afc46a5458983e27cbaa95ac44e725432` |
 | `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493`（不变） |
 | `esp/EFI/UniXNU/unixnu.toml` | 1,106 | `14c490e5b73ce86b60c801e5066ea0b842a31b4caf775f0c5a09f4d484b386ca`（不变） |
 
@@ -32,7 +36,7 @@
 python3 scripts/build-acer-sfa14-11-esp.py \
   --kit-root <…>/UniXNU \
   --kernel <…>/UniXNU/out/acer-sfa14-11/macos-27.3-26C5035r/acer_sfa14_11_macos/kernel/kernel.macho \
-  --output-dir <…>/UniXNU/out/acer-sfa14-11/esp-2026-12-27c \
+  --output-dir <…>/UniXNU/out/acer-sfa14-11/esp-2026-12-27d \
   --dtc <…>/WorkBuddy/tools-bin/dtc
 # 种子闭环变体再带： --initrd <回传目录>/staged.dbr
 ```
@@ -90,11 +94,12 @@ bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）。
   DarwinBoot 配对规则允许零槽存在（源码审查级，round 18）。
 - 时间基 `timebase-hz=24000000`：F1 已闭环（round-35 实机打印 `cntfrq_el0=19200000`，
   见 `evidence/raw/S2B_R35_CNTFRQ_DIRECT_2026-12-27.jpg` 与 docs/ACPI_TABLES.md §4）。
-- v2/v3 实跑事实（修正版，详见 evidence ADDENDUM 1/2）：内核文本可达（A1 语义部分达成）；
-  两轮 panic 在**同一站点**=`PE_init_iokit`（boot stage `01 IOKit init`）内
-  `OSMetaClass::postModLoad+0x350` 的 meta 链表 walk；v3 live-ESR 行给出
-  `ESR=0x96000006`（层级2权限异常）、`far=钉死 gMetaClass+0x10`、帧完全有效
-  （v2 曾误判"帧损坏"，为续行 OCR 幻影，已按否定结果入档）。根因=kit 回退绑定件
-  钉死他布局绝对地址。**v4=绑定修复轮**：跨过该站点是预期；若再 panic，第 2 行
-  esr/far/sp/spsr 仍必拍（判别力已被 v3 证明）。若走到 mountroot 才失败=A1/A2 之后
-  预期内（见本节第一条）。
+- v2/v3/v4 实跑事实（修正版，详见 evidence ADDENDUM 1/2/3）：内核文本可达（A1 语义部分达成）。
+  v2/v3 同站点=根因①（AES 钉死绑定悬空，postModLoad 层级2权限异常）；**v4 实机确认该站点
+  消失**，启动到 59.85 s：zone_init map/metadata 完成、`VM bootstrap done: 0 maps, 382 entries
+  and 12 nodes left`、`standard timeslicing/background quantum`、`Scheduler: Default of cluster`
+  ——根 kext 类注册链完整走完。v4 新站点=根因②：intc 节点带 Linux 惯例 `interrupts` →
+  IODTFindInterruptParent 对"自身即控制器"返回 NULL → `IODTGetICellCounts(NULL)`
+  （pc=+0x34 `ldr x16,[x0]`，x0=0，esr 0x96000005 层级1翻译异常）。v5=DTS 去掉该属性后重打包
+  （kernel 不变）。若再 panic，第 2 行 esr/far/sp/spsr 仍必拍；若走到 mountroot 才失败=A1/A2
+  之后预期内（见本节第一条）。

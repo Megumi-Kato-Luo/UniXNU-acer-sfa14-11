@@ -184,3 +184,63 @@ Root-cause fix data (host, scripts/analyze-aes-fileset-symbols.py):
   ALSO not from this profile's pinned kernelcache at all — their cluster sits at 0x4a80000-based
   offsets with gMetaClass at 0xfffffff006ae52d0 (below the image floor of any profile layout);
   the fallback is board-portable NEITHER to source-merged filesets NOR to this profile's layout.
+
+# ADDENDUM 3 (same day, v4 device round): binding fix PROVEN on device — new site, root-caused and fixed at board level
+
+Photo: evidence/raw/R2_V4_PANIC_2026-12-27.jpg `cc3ee827ca217e03ad9f08bec11bc7057591e475a735d788dad7d85fc65ce2d1`.
+Bundle v4 (esp-2026-12-27c, kernel 86af8ff0…), [plain] entry. Zoom-crops re-read on host.
+
+Transcription (host-checked tokens):
+
+    (! 59.854906): Scheduler: Default of cluster   -> template 'Scheduler: Default of %s' (in image x2)
+    XNU PANIC
+    01 IOKit init
+    Kernel data abort. at pc 0xfffffff00c1fd84c, lr 0xb489bd300c1faea8 (saved state: 0xfffffff9c3fac880)
+      esr 0x0000000096000005 far 0x0000000000000000 sp 0xfffffff9c3fac520 spsr 0x...(wrapped)
+      x0 = 0  x8 = 0xfffffff00c98a000 (photo lost one digit)  x12 = 0xfffffff0026db4b0  x14 = -1 ...
+    (flush block below, older timestamps 59.849190..59.854081)
+
+ESR 0x96000005: EC=0x25 data abort same EL, DFSC=0b000101 = **translation fault level 1** at far=0
+(classic NULL dereference; distinct from v2/v3's 0x96000006 level-2 permission fault).
+sp+0x360 = saved state: frame VALID again (consistent with v3's correction).
+
+Symbolization (host, scripts/symbolize-fileset.py on the booted 86af8ff0 image, 215,908 defined
+symbols collected across all fileset-entry symtabs):
+- pc 0xfffffff00c1fd84c = `__ZL18IODTGetICellCountsP15IORegistryEntryPjS1_` + 0x34 (com.apple.kernel,
+  iokit/Kernel/IODeviceTreeSupport.cpp:606).
+- lr (PAC-stripped -> 0xfffffff00c1faea8) = `__ZL24IODTMapInterruptsSharingP15IORegistryEntryP12OSDictionary`
+  + 0x3f8 — IODTMapOneInterrupt inlined; the call site is `parent = IODTFindInterruptParent(...);
+  IODTGetICellCounts(parent, ...)` with NO NULL guard.
+- carve+capstone decode at pc: prologue keeps x0 in x20; `adrp x8,0xfffffff00c98a000; ldr x1,[x8,#0x310]`
+  loads gIODTInterruptCellKey, then fault `ldr x16,[x0]` = vtable load of this=NULL. x0=0 and x8 in
+  the dump match this decode exactly (arm64e signed-pointer chain autda/blraa follows).
+
+Mechanism (host-closed, code+data+device): our DTS carried the Linux convention
+`interrupts = <1 9 0x4>` (GIC maintenance IRQ) on the intc node itself (mainline
+x1e78100-acer dts heritage, [S] level). XNU IODTFindInterruptParent returns NULL for a node that is
+itself an interrupt-controller and has no interrupt-parent; IODTMapOneInterrupt then calls
+IODTGetICellCounts(NULL) -> ldr from 0. In Apple ADTs the controller node never carries `interrupts`,
+and the bootable baseline yoga_slim7x.dts intc likewise has no such property
+(evidence/baseline/yoga_slim7x.dts:113-121). This is a board-data bug, not an XNU/kit bug.
+
+Device proof of the binding fix: v2/v3's postModLoad site (far = pinned gMetaClass+0x10) is GONE;
+boot advanced from 23.1 s to 59.85 s with zone_init map/metadata lines, 'VM bootstrap done:
+0 maps, 382 entries and 12 nodes left' (photo's 0/382/12 match the template args), 'standard
+timeslicing quantum is %d us' (10000) and 'standard background quantum is %d us' (2300) — the
+merged-fileset meta walk + root-kext class registration completed; the crash is now inside the
+root-kext `start()` phase (IODT interrupt mapping for the intc entry), still within the
+'01 IOKit init' boot-stage label.
+
+OCR lesson extended again: 'IOKit: root domain: 0 map 382 entries...' is the 'VM bootstrap done:
+%d maps, %d entries and %d nodes left' line (numbers identical); 'standard clockspeed/batching
+quantum' = 'timeslicing/background quantum'. Two photographed lines ('IO8234: IOInit done',
+'IOKit: 3300 addpower-wlth timers', 'AM bootstrap time init') found NO template match in the image
+-> treated as unresolved phantoms, not boot facts.
+
+Fix: removed `interrupts = <1 9 0x4>` from intc in dts/acer_sfa14-11.dts (comment records the
+mechanism + baseline parity). Kit fdt2adt note: it resolves interrupt providers per `interrupts`
+node (devicetree.py:240-252) and ADDS 'interrupt-parent' to consuming nodes — with no `interrupts`
+anywhere, the root 'interrupt-parent' also drops out of the ADT (expected kit behavior, matches
+baseline). Repacked WITHOUT rebuilding the kernel: bundle v5 = esp-2026-12-27d — kernel unchanged
+86af8ff0…; ADT pair 252613ff…/49c025ea…; ADT 16640->16552 B; string diff vs v4 ADT removes exactly
+'interrupts' and 'interrupt-parent'.

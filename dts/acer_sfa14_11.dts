@@ -73,7 +73,13 @@
 			redistributor-stride = <0x0 0x40000>;
 			reg = <0x0 0x17000000 0x0 0x10000>,
 			      <0x0 0x17080000 0x0 0x300000>;
-			interrupts = <1 9 0x4>;
+			// 不带 interrupts（2026-12-27 v4 实机定案）：Linux 惯例里 GIC 节点自带
+			// 维护中断（&lt;1 9 0x4&gt; 抄自 mainline），但 XNU 的 IODT 中断映射走
+			// IODTFindInterruptParent：节点自身有 "interrupt-controller" 属性时返回
+			// NULL parent，随后 IODTGetICellCounts(NULL) 解引用 0 → 层级1翻译异常
+			// （pc=IODTGetICellCounts+0x34 `ldr x16,[x0]`，x0=0，见 evidence/build/
+			// r2-plain-panic-analysis-2026-12-27.md ADDENDUM 3）。基线可启动配置的
+			// intc 同样不带此属性（evidence/baseline/yoga_slim7x.dts:113-121）。
 		};
 	};
 
