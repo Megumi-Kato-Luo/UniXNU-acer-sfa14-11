@@ -53,7 +53,23 @@ compiled with -Wno-deprecated-declarations for its own deprecated-call site).
    26C5035r collection; only meaningful once the original kexts are present in a full prelink,
    and never force-loaded when XNU_NATIVE_AES is off).
 
-## Open issue found at the prelink boundary (blocked, recorded)
+## Addendum (same day): the FIPS-field blocker was solved the next hour
+
+The section-reservation fix: reserve the 32-byte field at link time via
+CONFIG_XNU_EXTRA_LD_ARCHIVES `-Wl,-sectcreate,__DATA,__fips_hmacs,{tree}/scripts/data/fips-post-field.bin`
+(zeros; the emitter overwrites it with the real HMAC during merge). With that, the FULL prelink
+run for this board succeeded on the first try:
+
+    kernel.macho (MH_FILESET, native + profile-rooted original kexts)
+      sha256 142,655,488 bytes; 0 unresolved closure references; 0 stubbed functions
+      corecrypto_hmac_sha256 eaa77e461755653d5dd218e3208b00959ad5801eb5b548f9b6310e6c0b92e333
+      inputs.native_sha256 68de1e6ec7a0cd76f8a9bd711d192754ea21c9eca3c23d32b99a440d3b18dd9e (relinked with the section)
+      kernel.json record in the kit work dir (kernel/)
+
+The native-only artifact above remains valid as the bring-up fallback path (build kernel
+--skip-prelink); the search trail below stays as the record of why the field was missing.
+
+## Open issue found at the prelink boundary (later resolved; search trail kept)
 
 Running the kernel step WITHOUT --skip-prelink reached the emitter
 (kits/XnuPrelink/fileset_segmented.py patch_entry_header) and failed with

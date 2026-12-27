@@ -18,7 +18,13 @@ CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 # 去掉基线的 libShengSourceStorage（那是 Yoga 的 USB/UFS 源存储路径，本板 R2 根=RamBlock）；
 # stage1 stubs 归档对应 board/tools/build-acer-sfa14-11-stage1-stubs.py（当前骨架）。
 # s2b 通道 B 适配类归档将在 build-s2b-staging.py 接线后追加。
-CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/acer_sfa14_11_stage1_stubs/libAcerSfa1411Stage1Stubs.a"
+# sectcreate：给 native 镜像补 32 字节 POST HMAC 字段（__DATA,__fips_hmacs）。
+# 2026-12-27 定位：profile 钉死的 fileset emitter（fileset_segmented.patch_entry_header）
+# 要求 native 恰有一个 32B __fips_hmacs 段，而 prelinked 模式下无任何步骤创建它
+# （kit 记录里无人过此关；Apple 自家由 hmacfiletool 构建期注入）。这里按同一构建合同
+# 用 ld -sectcreate 预留零字段，emitter 在合并时以真 HMAC-SHA256 覆写（它只哈希
+# __TEXT_EXEC,__text，字段落在 __DATA 满足"哈希区外"约束）。源=scripts/data/fips-post-field.bin。
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/acer_sfa14_11_stage1_stubs/libAcerSfa1411Stage1Stubs.a -Wl,-sectcreate,__DATA,__fips_hmacs,{tree}/scripts/data/fips-post-field.bin"
 
 CONFIG_XNU_ARM_DT_PLATFORM=y
 CONFIG_XNU_ARMCPU=y
