@@ -42,9 +42,8 @@ include = [
 defconfig = "acer_sfa14_11_macos_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sm8750.config", "os:configs/macos.config"]
 patch_series = ["arch:patches/xnu/series", "device:patches/xnu/hamoa-series", "os:patches/xnu/series", "device:patches/xnu/series"]
-# 设备归档脚本在 board/tools/（build-s2b-staging.py 为通道 B 内核侧正式落点，
-# 当前为骨架、会响亮拒绝；corecrypto/libpthread 沿用基线角色，脚本内容基线快照
-# 未含，首轮 build smoke 时按 kit 机制补齐）。
+# 设备归档脚本在设备仓 scripts/（kit 规则）；corecrypto/libpthread/AES 绑定用 kit 本体脚本。
+# build-s2b-staging.py = RamBlock 通道 A/B provider（B 为编译进、未实例化骨架）。
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",
@@ -54,11 +53,16 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "component:SoftwareAES",
+  # IOAESAccelerator 基类闭源（Apple 未开源 IOCryptoAcceleratorFamily）。kit 自带
+  # 绑定器：无本地审计证据时回退到 scripts/data/native-aes-original-bindings.S
+  # （钉死 kernelcache 的原始方法地址），把 original-bindings.o 并入 libSoftwareAES.a。
+  # 必须排在 component:SoftwareAES 之后（消费其 NativeAES.o）。
+  "build-software-aes-bindings.py",
 ]
 [kernel.embedded_components]
 RamBlock = "build-s2b-staging.py"
-# 待定：12 核 3 簇 SMP 由 device:patches/xnu/hamoa-series（hamoa-oryon-smp）覆盖——
-# 与本板同 SoC（X1E-78-100）的基线已在用；本板重放属 build-time TODO。
+# 已定（round 42）：12 核 3 簇 SMP 由 device:patches/xnu/hamoa-series
+# （sheng-platform-power + acer-oryon-smp，rebase 自同 SoC 基线）覆盖；首轮已全量重放过。
 
 [device_tree]
 source = "device:dts/acer_sfa14_11.dts"

@@ -20,6 +20,13 @@ Contents of one archive, all objects audited for the exact kernel target
     tested logic cores present at link (interface doc sections 4/7).
   * rbwin.c + rbdesc.c + sha256.c - host unit-tested pure logic cores
     (s2b_proto/test/run.sh ALL PASS), compiled unmodified.
+  * IOBlockStorageDevice.cpp - UNMODIFIED original base class from the
+    kit-pinned refer/IOStorageFamily (named by the first real link: 45
+    undefined base members; see step 3 in main()). The IOAESAccelerator
+    side is NOT compiled here: it is closed-source, and the kit ships a
+    recorded original-kernelcache binding script
+    (build-software-aes-bindings.py + scripts/data/native-aes-original-
+    bindings.S) which board.toml runs after component:SoftwareAES.
 
 Open items unchanged (see the skeleton header): O1 service matching,
 O2 liveness gate hardening, O3 DarwinBoot window-return exclusion,
@@ -78,11 +85,12 @@ def compile_args(source, destination, c_language=False):
     return command, record['directory']
 
 
-def compile_one(name, source, extra_includes=(), c_language=False):
+def compile_one(name, source, extra_includes=(), c_language=False, extra_flags=()):
     destination = OUT / (name + '.o')
     command, directory = compile_args(source, destination, c_language)
     for inc in extra_includes:
         command += ['-I', str(inc)]
+    command += list(extra_flags)
     (OUT / (name + '-compile-command.json')).write_text(json.dumps(command, indent=2) + '\n')
     result = subprocess.run(command, cwd=directory, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
@@ -125,11 +133,34 @@ def main():
                                    extra_includes=[stage] + ([abi] if not is_c else []),
                                    c_language=is_c))
 
+    # 3. Original IOBlockStorageDevice base implementation, unmodified from the
+    #    kit-pinned open-source family (refer/IOStorageFamily, validated clean
+    #    and pinned by the storage-headers step this same run). The first real
+    #    kernel link named 45 undefined base members (gMetaClass, the virtual
+    #    family, the _RESERVED slot implementations, vtable) imported by
+    #    NativeRamBlock/RamBlockWindows/NativeAES-side code: a prelinked kernel
+    #    links every force_load member statically, so the base classes must
+    #    live in a linked archive. The kit's own Sheng recipe compiles the
+    #    same file (with a late-renamed metaclass to coexist with the original
+    #    class in the Apple collection); we link the pristine original for the
+    #    smoke and keep the late-rename as a recorded R2b item in case boot
+    #    shows duplicate-class effects. Same header set and TargetConditionals
+    #    as the objects above, so vtable layouts agree inside this archive.
+    # The family source intentionally implements its own deprecated entry
+    # (IOBlockStorageDevice.cpp:209 calls doSynchronizeCache, marked
+    # deprecated in its own header) - Apple builds it with that diagnostic
+    # off, so we do the same for this one object.
+    family = TREE / 'refer/IOStorageFamily/IOBlockStorageDevice.cpp'
+    objects.append(compile_one('IOBlockStorageDevice', family,
+                               extra_includes=[TREE / 'build/storage-abi/include'],
+                               extra_flags=['-Wno-deprecated-declarations']))
+
     ARCHIVE.unlink(missing_ok=True)
     subprocess.run(['xcrun', 'ar', 'rcs', str(ARCHIVE), *[str(o) for o in objects]], check=True)
     subprocess.run(['xcrun', 'nm', '-g', str(ARCHIVE)], check=True)
     print(f's2b-staging: built {ARCHIVE} ({TRIPLE}) with {len(objects)} objects '
-          f'(NativeRamBlock unmodified + RamBlockWindows skeleton + rbwin/rbdesc/sha256 cores)')
+          f'(NativeRamBlock unmodified + RamBlockWindows skeleton + rbwin/rbdesc/sha256 cores '
+          f'+ IOBlockStorageDevice base from the pinned family source)')
 
 
 if __name__ == '__main__':

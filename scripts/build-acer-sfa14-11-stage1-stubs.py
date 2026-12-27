@@ -41,6 +41,16 @@ native_exit_trace stay as in v1.
     mac_vfs.c:97 under XNU_TARGET_OS_OSX; the kern_exec.c:8510 definition is
     compiled out with the owner gates (verified by nm on kern_exec.o). 0 =
     no GPU addon staged; gpu-bundle vnodes stay denied (GPU is deferred).
+  * native_ufs_store_mode/_open/_read/_readv/_write/_write_cached/_sync/
+    _gpt_check (8) + arm64_platform_idle_enter/_resume_hook,
+    native_legacy_panel_off, native_external_display_active,
+    sheng_system_sleeping, sheng_sched_has_active_gpu_render (6) - round 2
+    of the same link: weak_import symbols of the FORCE_LOAD archives
+    (NativeRamBlock store hooks; ArmCpu idle/power probes). The arm64e
+    auth_ptr for &weak_fn makes them hard link references; the kit's own
+    recipe builder documents this and synthesizes the same "absence"
+    defaults (weak_defaults in build-sheng-source-storage.py). See the
+    section comments in the source.
   * source_corecrypto14_original/_start_once - glue for a documented kit
     asymmetry in prelinked crypto mode: the arch patch native-security-init.
     patch guards the OSKext.cpp call with XNU_SOURCE_CORECRYPTO14 (defined
@@ -130,6 +140,71 @@ kern_return_t source_corecrypto14_start_once(kmod_info_t *module, void *data) {
     (void)module;
     (void)data;
     return KERN_FAILURE; /* unreachable while original() is NULL */
+}
+
+/* Weak-import absence defaults, round 2 of the first real link (2026-12-27).
+   Upstream declares these weak_import and probes them with &sym guards, but
+   on arm64e taking an imported function address emits an auth_ptr link
+   symbol, which forces a hard reference: the kit's own Sheng archive builder
+   states it ("The kernel link cannot leave weak imports undefined... Data is
+   zero, functions report absence"). Values follow that kit convention
+   (kit weak_defaults): int -1, scalars 0, bool false, pointers null.
+   NativeRamBlock attachStore (drivers/RamBlock/NativeRamBlock.cpp:42-52,
+   243-255): mode()==0 selects pure-RAM; the store path stays dark. */
+unsigned native_ufs_store_mode(void) {
+    return 0;
+}
+int native_ufs_store_open(uint64_t window, uint64_t *first, const char **why) {
+    (void)window;
+    (void)first;
+    (void)why;
+    return -1;
+}
+int native_ufs_store_read(uint64_t rel, uint32_t blocks, void *dst) {
+    (void)rel;
+    (void)blocks;
+    (void)dst;
+    return -1;
+}
+struct NativeUfsStoreRun { uint64_t rel; uint32_t blocks; void *dst; };
+int native_ufs_store_readv(const NativeUfsStoreRun *runs, uint32_t count) {
+    (void)runs;
+    (void)count;
+    return -1;
+}
+int native_ufs_store_write(uint64_t rel, uint32_t blocks, const void *src) {
+    (void)rel;
+    (void)blocks;
+    (void)src;
+    return -1;
+}
+int native_ufs_store_write_cached(uint64_t rel, uint32_t blocks, const void *src) {
+    (void)rel;
+    (void)blocks;
+    (void)src;
+    return -1;
+}
+int native_ufs_store_sync(void) {
+    return -1;
+}
+unsigned native_ufs_store_gpt_check(void) {
+    return 0;
+}
+
+/* ArmCpu idle/power/display probes (drivers/ArmCpu/ArmCpu.cpp:73-79, used in
+   psciIdleEnter at :1190-1193): data slots start null (ArmCpu itself assigns
+   the idle hooks at :758-759), state words zero, no GPU render active.
+   The pointer slots use int-stand-in prototypes to stay header-free: extern
+   "C" data binds by name and every slot is one 8-byte pointer (declarations
+   verified against the pinned component source). */
+int (*arm64_platform_idle_enter_hook)(int cpu_id, int no_local_timer,
+                                      int (*migrate_local_timers)(void)) = 0;
+void (*arm64_platform_idle_resume_hook)(int cpu_id) = 0;
+volatile uint32_t native_legacy_panel_off = 0;
+volatile uint32_t native_external_display_active = 0;
+volatile uint32_t sheng_system_sleeping = 0;
+bool sheng_sched_has_active_gpu_render(void) {
+    return false;
 }
 
 }
