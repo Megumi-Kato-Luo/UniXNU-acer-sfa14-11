@@ -344,10 +344,10 @@ evidence = [
 id = "packaging"
 status = "host-verified"
 components = ["XnuPrelink", "DarwinBoot"]
-paths = ["tools/s2b_pack/**", "tools/gen-s2b-manifest.py", "configs/**"]
+paths = ["tools/s2b_pack/**", "tools/gen-s2b-manifest.py", "configs/**", "scripts/build-acer-sfa14-11-esp.py", "board/edk2/Stage1Apps.dsc", "dts/**", "docs/R2_KERNEL_RUNBOOK.md"]
 inputs = ["os profile macos-27.3-26C5035r (IPSW embedded; HEAD 200, 27,206,093,542 bytes)", "baseline pack chain (pack-stage1-esp.py semantics)"]
-configuration = ["ADT slot pre-placement + pairing assertions live in tools/s2b_pack/adt_slots.py (fdt2adt/place/check/fill); defconfig force_load names aligned to this board's stubs archive; boot-args sealed by the kit package step (seal-source-crypto-kernel)."]
-procedure = ["Future: kit package run assembles ESP image; S2B manifest generated per round via tools/gen-s2b-manifest.py; slot check runs pack-time, patch runs boot-time."]
+configuration = ["ADT slot pre-placement + pairing assertions live in tools/s2b_pack/adt_slots.py (fdt2adt/place/check/fill); defconfig force_load names aligned to this board's stubs archive; the native image reserves its 32-byte POST HMAC field at link time (-Wl,-sectcreate,__DATA,__fips_hmacs over scripts/data/fips-post-field.bin) because nothing in prelinked mode creates it."]
+procedure = ["scripts/build-acer-sfa14-11-esp.py: dtc -> kit devicetree.generate(data=True, loader_inputs) -> adt_slots place(RamBlockWindows)+check -> esp/ tree (BOOTAA64=UniXNU.efi, Payloads/DarwinBoot.efi+kernel.macho+kernel.macho.adt[, seed-entry initrd]) -> manifest+zip with per-file sha256 re-verification. UniXNU.efi/DarwinBoot.efi are built by board/edk2/Stage1Apps.dsc in the S2b edk2 workspace (kit sources untouched; NULL-class intrinsics shim + GCC13 flag policy board-side)."]
 findings = [
   "Kernelcache comes from the profile IPSW with prelink sha256 pin (d1003b51...); XnuPrelink is the tooling component.",
   "ADT is never resized by DarwinBoot: slots must exist pack-time with exact 16B payloads (source review, contract pinned round 18).",
@@ -357,11 +357,13 @@ findings = [
   "Kernel console without display kexts or archives: XNU natively supports vc-text=1 (pe_init.c:569, already in our kernel_args) - text console drawn on the boot framebuffer handed over by DarwinBoot and mirrored to serial. Screen-observable R2 kernel rounds therefore do NOT wait for the GOP display archive fork; that fork (R2b) stays on the schedule for IOSurface/display-stack work only.",
 ]
 completion = ["A bootable ESP image for this board built by the kit package step end-to-end."]
-limits = ["No kit package run on this board yet; pack-stage1-esp equivalent not forked into tools/ yet."]
-next_action = ["R2 board pack: fork the baseline pack-stage1-esp.py into the board tool set (ESP bundle UniXNU.efi + DarwinBoot.efi + kernel.macho + .adt with pre-placed PackedRAMDisk/RamBlockWindows slots + unixnu.toml); build UniXNU.efi and DarwinBoot.efi from the kit packages in the working edk2 workspace; compile the board DTB with the now-installed dtc (tools-bin, dtc-1.7.0 commit 039a9941 sha256 5497deedca283bef8f09a005c20fabebf857f4fe7eea6471889ac3c6ea532773)."]
+limits = ["Board pack assembled and verified on the host (bundle + manifest + zip self-check); nothing has been copied to the USB stick or booted yet. Hardware: NOT RUN."]
+next_action = ["Execute docs/R2_KERNEL_RUNBOOK.md: copy the verified esp/ bundle onto the S2b USB stick (keeping S2BSTAGE.EFI as the fallback chain), boot via F12, and capture the menu/DarwinBoot/vc-text kernel screens; A2 seed-closure variant packs the same staged.dbr as the entry initrd (--initrd)."]
 evidence = [
   { kind = "host", command = "python3 tools/s2b_pack/adt_slots.py selftest && python3 tools/s2b_pack/adt_slots.py check (2026-12-25/26)", revision = "f7b4c8f4e20d0f6ca98afa613b1539d83c951e4d", reference = "tools/s2b_pack/adt_slots.py", result = "Slot place/check/fill round-trip green; negative assertions (missing/mis-placed slots) rejected." },
   { kind = "host", command = "./unixnu build kernel --skip-prelink -D ../Macos (kit @ ef97191f, Xcode 26.5, 2026-12-27)", revision = "62bc9e02695fd89755920b11d94d99402fad74fc", reference = "evidence/build/kernel-macho-2026-12-27.md", result = "First board kernel linked green and staged: kernel.macho sha256 5b470c3acdbb0dfb6056ba7b68d8365f3e6d96ffc71c45c2aa450c74316e6a12 (arm64e MH_EXECUTE, 4 KiB pages); all seven link archives hashed in the evidence file; the full-prelink attempt stops at the documented open __fips_hmacs question." },
+  { kind = "host", command = "./unixnu build kernel -D ../Macos with the sectcreate field reserved (kit @ ef97191f, 2026-12-27)", revision = "50f3c37df29932e6050a79208f03052733aeee7f", reference = "evidence/build/kernel-macho-2026-12-27.md", result = "First FULL prelink for the board: MH_FILESET 142,655,488 bytes, 0 unresolved closure references, 0 stubbed functions, corecrypto_hmac_sha256 eaa77e461755653d5dd218e3208b00959ad5801eb5b548f9b6310e6c0b92e333; the __fips_hmacs reservation via -sectcreate resolved the same-day blocker (addendum in the evidence file)." },
+  { kind = "host", command = "edk2 build -p edk2/Stage1Apps.dsc -t GCCNOLTO (workspace edk2 ad79787 + Arm GNU 13.2) && python3 scripts/build-acer-sfa14-11-esp.py ... (2026-12-27)", revision = "83ee5f0973d372016b392d4431fcb8d692fc45d0", reference = "docs/R2_KERNEL_RUNBOOK.md", result = "UniXNU.efi (126,976 B sha 1d52560f...) and DarwinBoot.efi (61,440 B sha d6149308..., built from DarwinBoot @ 28bf7ae) compile clean with the NULL intrinsics shim; the ESP bundle (kernel + ADT with PackedRAMDisk/RamBlockWindows zero slots + unixnu.toml) verified 5 files with per-file sha256 and zip re-check." },
   { kind = "source", revision = "ef97191f9624513d043f72de91f778d8e3f4f3d3", reference = "docs/R2_XNU_BUILD.md", result = "IPSW URL + fetch list + prelink pin read during the R2 assessment (docs/R2_XNU_BUILD.md)." },
 ]
 
