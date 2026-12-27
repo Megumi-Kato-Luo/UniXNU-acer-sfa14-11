@@ -265,8 +265,32 @@ def main():
     if not native_o.is_file():
         raise SystemExit(f"{native_o} missing; component:SoftwareAES must build first")
     source = out / "acer11-original-bindings.S"
-    source.write_text("".join(f".globl {name}\n.set {name}, {address:#x}\n"
-                              for name, address in sorted(bindings.items())))
+    # Branch-referenced pins must NOT be extern-absolute: ld64 routes BRANCH26 calls
+    # to absolute symbols through linker-generated veneers, and the kit's prelink merge
+    # later grows __LINKEDIT right over those stub islands (device 2026-12-28 v6 round:
+    # NativeAES::MetaClass::alloc+0x34 bl -> __LINKEDIT instruction fetch abort,
+    # ADDENDUM 5). Emit self-contained jump thunks (movz/movk+br, no relocations) in
+    # __TEXT_EXEC for every pin NativeAES.o branches to; pins referenced only as
+    # addresses (gMetaClass, vtable/method loads) stay absolute .set - their VALUE is
+    # the point there.
+    objdump_r = subprocess.run(["xcrun", "llvm-objdump", "-r", str(native_o)], capture_output=True,
+                               text=True, check=True).stdout
+    thunked = {line.split()[-1] for line in objdump_r.splitlines()
+               if "ARM64_RELOC_BRANCH26" in line and "IOAESAccelerator" in line}
+    pieces = []
+    if thunked:
+        pieces.append(".section __TEXT_EXEC,__text\n.p2align 2\n")
+    for name, address in sorted(bindings.items()):
+        if name in thunked:
+            pieces.append(f".globl {name}\n{name}:\n"
+                          f"\tmovz x16, #0x{address & 0xFFFF:x}\n"
+                          f"\tmovk x16, #0x{(address >> 16) & 0xFFFF:x}, lsl #16\n"
+                          f"\tmovk x16, #0x{(address >> 32) & 0xFFFF:x}, lsl #32\n"
+                          f"\tmovk x16, #0x{(address >> 48) & 0xFFFF:x}, lsl #48\n"
+                          f"\tbr x16\n")
+        else:
+            pieces.append(f".globl {name}\n.set {name}, {address:#x}\n")
+    source.write_text("".join(pieces))
     bindings_o = out / "acer11-original-bindings.o"
     subprocess.run(["xcrun", "clang", "-target", TRIPLE, "-Werror", "-Wno-incompatible-sysroot",
                     "-c", str(source), "-o", str(bindings_o)], check=True)

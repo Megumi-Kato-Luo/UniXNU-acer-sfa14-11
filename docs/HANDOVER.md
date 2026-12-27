@@ -19,15 +19,23 @@
 - 已解决根因①：kit 回退 AES 绑定钉死他板地址 → 本仓绑定器每轮从 profile 钉死原始 kc
   重 derive（证据 ADDENDUM 1/2；v4 实机确认旧 panic 站点消失）。
 - 已解决根因②：DTS intc 节点带 Linux 惯例 `interrupts` 属性 → XNU IODT NULL parent
-  空指针（ADDENDUM 3；v4 实机触发，v5 修复，**未上板验证**）。
-- 当前待上盘工件 = **bundle v5**：`<kit>/out/acer-sfa14-11/esp-2026-12-27d/`，哈希表见
-  runbook §0（kernel `86af8ff0…` 两变体同值；ADT `252613ff…`/`49c025ea…`；
+  空指针（ADDENDUM 3；v4 实机触发，v5 修复，**v5 实机确认站点消失**）。
+- 已解决根因③：ADT `/chosen` 缺 `crypto-hash-method` → image4r 在 `04 MAC policy init`
+  直接 panic（ADDENDUM 4；v5 实机触发；v6 board.toml `[adt.chosen.string]` 注入
+  sha2-384，**v6 实机确认站点消失**）。
+- 已解决根因④（主机侧证明，待 v7 实机）：ld64 给 extern-absolute 引脚生成的 **branch veneer
+  岛被 prelink 合并器扩 `__LINKEDIT` 时吞掉** → NativeAES 构造 bl 悬在 __LINKEDIT
+  （esr 0x8600000f；ADDENDUM 5；v6 实机触发于 `09 BSD entry`）。本仓绑定器改发**跳转垫片**
+  （BRANCH26 引脚=真函数 thunk；gMetaClass 类地址引脚保持 .set）。
+- 当前待上盘工件 = **bundle v7**：`<kit>/out/acer-sfa14-11/esp-2026-12-28b/`，哈希表见
+  runbook §0（kernel `36e7c6a7…` 两变体同值；ADT `5cefa163…`/`3669a66d…`；
   DarwinBoot/BOOTAA64/blob/toml 与 v2 以来不变）。
-- 内核启动最深事实：59.85 s，根 kext 类注册链完整走完、崩在 kext start() 阶段的
-  IODT 中断映射（bsd_init 未到达）。
+- 内核启动最深事实：bsd_init 已到达（`09 BSD entry`；v6 实机），存储栈已在起（屏显
+  IOSkywalkFamily/IOStorageFamily 重复类告警=现代 XNU 已并入基座内核的既有事实）；
+  mountroot 与 NativeAES KAYT 实跑仍未证（等 v7 轮）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
-  `.workbuddy/memory/`（逐日 append-only，第五十七轮止）。
+  `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十一轮止）。
 
 ## 3. 两仓布局与版本锚点
 
@@ -90,9 +98,11 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
-1. **v5 上盘**（根因②的实机验证）：预期跨过 IODT 站点，走完根 kext start →
-   `bsd_init`/mountroot（那里失败=预期内，A1 完整达成）。panic 必拍第 2 行
-   `esr/far/sp/spsr`；照片回传→哈希入 `evidence/raw/`→主机比对→入 ADDENDUM。
+1. **v7 上盘**（根因④的实机验证）：预期跨过 `09 BSD entry` 的 NativeAES 构造点，走存储栈
+   实例化+KAYT，到 mountroot（那里失败=预期内）。直接 panic 拍全 reason 行；异常型必拍
+   第 2 行 `esr/far/sp/spsr`；照片回传→哈希入 `evidence/raw/`→主机比对→入 ADDENDUM。
+   已知同族遗留=7 个 Libm veneer 点（Apple 片段内部，暂未上路径；若触发按 ADDENDUM 5
+   线索处理）。
 2. **A2/D4 闭环**：菜单选 `seed` 条目，内核 NativeRamBlock 身份行 vs 主机对 bundle 内
    `scratch-data.img` 算出的 `7028d78a…9dd43ab`；换轮必须连同新回传 staged.dbr 重打包
    （同 boot 两侧哈希规则）。
@@ -102,7 +112,9 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 6. **R3+ 上游回报包**：kit 回退 AES 绑定按 profile 失配（本仓绑定器=可贴参考实现）；
    prelinked OSKext prng define 不对称（vermeer 同判，本板用 stage1-stubs glue）；
    prelinked 无 `__fips_hmacs` 创建步骤（本板 `-sectcreate` 预留）；RamBlock×非
-   source-storage 强制 AES 闭包门（baseline.sh:223-226）判别轮无法关 AES。
+   source-storage 强制 AES 闭包门（baseline.sh:223-226）判别轮无法关 AES；
+   prelink 合并扩张 `__LINKEDIT` 覆盖链接器 veneer 岛（ADDENDUM 5；本仓绑定器发真函数
+   thunk=不依赖 veneer 的参考做法；同镜像 Libm 片段内部 7 点同族）。
 7. 硬件证据队列：见 `docs/TODO_EVIDENCE.md`（Wi-Fi/蓝牙、I2C-HID、显示、USB）。
 
 ## 7. 给下一个 agent 的开场提示词（直接粘贴）
@@ -149,3 +161,4 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 | 绑定器前置 | 首轮 build 前必须有上一轮 prelinked 镜像或 esp bundle 在位（§4 第 3 条） |
 | tools-bin | x86_64 二进制；现机（2026-12-28 换机后）为 Intel x86_64，原生可用；Apple Silicon 新机需重取 arm64 |
 | ADT random-seed | kit 每次生成 ADT 注入 `os.urandom(256)` 到 `/chosen/random-seed`（kit `scripts/unixnu/devicetree.py:343`）⇒ ADT sha256 **跨打包不可复现**（同输入亦然）；打包/上盘比对锚点=尺寸+非-ADT 文件哈希+`cmp -l` 差异块定位（预期仅 256 B 种子块） |
+| veneer 岛被吞 | ld64 对 extern-absolute 引脚（`.set` 远地址）的 BRANCH26 调用会生成 branch veneer 岛；kit prelink 合并扩张 `__LINKEDIT` 会**覆盖**这类岛 ⇒ bl 悬进不可执行段（esr 0x8600000f，far=pc；ADDENDUM 5）。本仓绑定器已改发真函数 thunk；扫描法=遍历 __TEXT_EXEC 的 B/BL 解码目标落在非 X 段。Apple 原始片段（Libm）内部同族点无法 board 侧修，属上游 |

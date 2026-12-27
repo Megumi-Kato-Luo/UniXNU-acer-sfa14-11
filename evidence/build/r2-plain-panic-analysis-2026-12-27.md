@@ -331,3 +331,67 @@ typed-property path, lines 397-403). Repack WITHOUT rebuild: bundle v6 = esp-202
 Next-round expectation: boot past stage 04 to 05 Static trust cache/06 page-table finalize, toward
 bsd_init completion + mountroot (root-mount failure there remains expected pre-A2 given the unconfigured
 owner/trust-cache chain).
+
+# ADDENDUM 5 (2026-12-28, v6 device round): root cause ③ PROVEN on device (MAC stage crossed, first panic sits in `09 BSD entry`); new site root cause ④ = linker branch veneers swallowed by __LINKEDIT
+
+Photo: evidence/raw/R2_V6_PLAIN_PANIC_2026-12-28.jpeg sha256
+`359cd8ed4989b358473801c1801a8b04bc8c73fb00dfa1f65025f71d9080f5d8` (4096x3072; right-edge band cropped to
+recover the full hex tails, left+right crops overlapped and cross-checked). [plain] entry, bundle v6
+(esp-2026-12-28, kernel 86af8ff0 + crypto-hash-method ADT).
+
+Transcription (host-checked against the booted image; line-level `grep -abo` membership, hex read across two
+overlapping crops):
+
+    Kext com.apple.iokit.IOSkywalkFamily start failed (result 0x8e00015c).        (screen top, oldest visible;
+    ... several Kext-load/dependency lines above the panic header, templates present:
+    "Kext %s start failed (result 0x%x)." / "Kext %s failed to load (0x%x)." / "Dependency %s of kext %s failed to load.")
+    XNU PANIC
+    09 BSD entry
+    Kernel instruction fetch abort at pc 0xfffffff00f14c024, lr 0xfffffff00c3260d8 (saved state: 0xfffffffbbf94930)
+      esr 0x000000000860000f far 0xfffffff00f14c024 sp 0xfffffffbbf94660 spsr 0x00000000040401204
+      x0: 0xfffffff86d6c2e00  x1: 0xfffffff00c9965e0  x2: 0x000000000000040?  x3: 0x0000000000001044
+      x4: 0xfffffff86d505b40  x5: 0xfffffff007e3ef4?  x6: 0x000000000000073  x7: 0
+      x8: 0x00000000000003f0  ...
+
+ESR 0x8600000f: EC=0x21 **instruction abort at the current EL**, DFSC=0b001111 = **level 3 permission fault**
+(far == pc: fetch of a NON-EXECUTABLE mapped page; the page is __LINKEDIT - see below). sp+0x2d0 = saved
+state: frame VALID again. "09 BSD entry" = the kernel reached bsd_init (yoga stage label table in-image:
+01/02/03/04/05/06/07 ... 09 BSD entry at file 2027331).
+
+Symbolization (host, scripts/symbolize-fileset.py on the booted 86af8ff0 image):
+- lr 0xfffffff00c3260d8 = `__ZNK9NativeAES9MetaClass5allocEv + 0x34` (com.apple.kernel; SoftwareAES
+  board archive, drivers/SoftwareAES/NativeAES.cpp OSDeclareDefaultStructors).
+- x1 = 0xfffffff00c9965e0 = `__ZN9NativeAES10gMetaClassE` (exact, +0) and x5 = `__ZTV7OSArray+0x1e8`:
+  the alloc() path is exactly the OSDeclareDefaultStructors generated body.
+- pc 0xfffffff00f14c024 falls INSIDE the outer `__LINKEDIT` segment (vm 0xfffffff00cd40000 size 0x262c000,
+  initprot read-only) -> instruction FETCH on a non-executable page -> ESR 0x8600000f.
+
+Mechanism (root cause ④, host-closed code+data+device): inside alloc() the call
+`__ZN16IOAESAcceleratorC2EPK11OSMetaClass` is an ARM64_RELOC_BRANCH26 against the board binder's
+`.set` ABSOLUTE pin (0xfffffff00a9d4024). ld64 cannot emit a direct B to an extern-absolute beyond the
+immediate's reach from its (pre-merge) placement, so it routed the call through a linker **branch veneer**
+in a stub island - and the kit's prelink merge later GREW __LINKEDIT over exactly that island
+(the u64 0xfffffff00f14c024 occurs ZERO times in the whole file: the address only exists as a branch
+immediate). A whole-image scan (every B/BL inside __TEXT_EXEC whose target lands outside an executable
+segment) found 13 sites: 6 NativeAES calls (C2 x5, D2 x1 -> the swallowed veneers) plus 7 com.apple.kec.Libm
+sites of the same family (Libm's original link veneer islands also overwritten). This is why v2/v3 never hit
+it: postModLoad died earlier; v5 never instantiated NativeAES (no AES provider in the [plain] path before
+the storage stack came up at bsd entry).
+
+Fix (board binder, root cause ④): scripts/build-acer-sfa14-11-software-aes-bindings.py now inspects
+NativeAES.o relocations: every pin referenced via ARM64_RELOC_BRANCH26 (C2/D2 on this build) is emitted as a
+self-contained **jump thunk** in `__TEXT_EXEC,__text` (movz/movk x16 + br x16, no relocations, target baked
+from the same profile-locked derivation); address-only pins (gMetaClass etc.) stay `.set` absolute. Upstream
+report candidate #5: the kit's prelink merge grows __LINKEDIT over linker/Libm veneer islands - any board
+linking absolute pins (the kit fallback binder path does the same) can dangle branches this way.
+
+Verification (host, new kernel): scan re-run -> NativeAES dangling sites 0 (the 7 Libm-family sites remain:
+Apple-fragment internals, not our binder's fault; they are not on the bsd_init path so far). Direct decode of
+the 6 sites: all `bl` to in-image thunks at 0xc3282e0/0xc3282f4, thunk heads decode to `movz x16,#0x4024;
+movk #0xa9d4,lsl16; movk #0xfff0,lsl32; movk #0xffff,lsl48; br x16` = target 0xfffffff00a9d4024 exactly;
+nm shows both the new S symbols (0xc3282e0 etc.) and the fragment T symbols (0xa9d4024).
+Bundle v7 = esp-2026-12-28b: kernel 36e7c6a7e65157781fdbf29fa6c62859110c1e549a6eefb66f56a78f574aa5ca
+(both variants), ADT pair 5cefa163/3669a66d (regenerated; random-seed differs by design), EFI/blob/toml unchanged.
+Next-round expectation: the storage stack at bsd entry survives NativeAES instantiation (KAYT runs!), then
+root-mount behavior (apfs over the packed RAMDisk / or the expected pre-A2 failure), or the Libm-family
+latent sites if something reaches them (they would be a follow-up: Apple fragment fixups, not board data).

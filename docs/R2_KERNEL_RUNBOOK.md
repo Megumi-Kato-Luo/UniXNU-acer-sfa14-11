@@ -7,26 +7,27 @@
 meta 注册链完整走完），新现场②锁定**根因②=DTS intc 携带 Linux 惯例 `interrupts` 属性 →
 IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②实机证明消失**，XNU 首次走完
 `PE_init_iokit` 到达 bsd_init 的 `04 MAC policy init`，新现场③=image4r 缺 `crypto-hash-method`
-直接 panic（ADDENDUM 4）。本节工件为 **v6**=根因③修复轮（ADT 注入 `crypto-hash-method="sha2-384"`；
-仅重打包，kernel 不变，哈希表见 §0）。
+直接 panic（ADDENDUM 4）；v6=esp-2026-12-28 已实跑：**根因③实机证明消失**（跨过 04），XNU 首次到达
+`09 BSD entry`，新现场④=链接器 veneer 被合并器 `__LINKEDIT` 吞掉致 NativeAES 构造调用悬空
+（ADDENDUM 5）。本节工件为 **v7**=根因④修复轮（绑定器发跳转垫片，kernel 重链；哈希表见 §0）。
 证据规则沿用全局约定：照片→回传→哈希入 `evidence/raw/`；两侧哈希必须**同 boot 闭环**
 （固件每次 boot 重写 ESP 上的 `PersistentInfo.bin`，跨 boot 内容哈希必变）。
 
-## 0. 工件（主机已产出并验证；v6 目录 `out/acer-sfa14-11/esp-2026-12-28/`）
+## 0. 工件（主机已产出并验证；v7 目录 `out/acer-sfa14-11/esp-2026-12-28b/`）
 
-本节工件为 **v6**=根因③修复轮：仅重打包（kernel 不变），ADT 由 board.toml `[adt.chosen.string]
-crypto-hash-method = "sha2-384"` 注入后重生成（v5 实机证明根因②已消失、XNU 已到 `04 MAC policy init`
-=bsd_init 的 mac_policy_init，image4r 缺该属性直接 panic；ADDENDUM 4）。v5=esp-2026-12-27d 已实跑，
-其 ADT 对 `252613ff`/`49c025ea` 保留在历史 bundle 内。
+本节工件为 **v7**=根因④修复轮：kernel 重链（本仓绑定器改发**跳转垫片**：被 BRANCH26 引用的 IOAESAccelerator
+引脚不再是 extern-absolute，避免 ld64 veneer 被合并器 __LINKEDIT 吞掉；ADDENDUM 5）；ADT 与 v6 同源
+（含 `crypto-hash-method="sha2-384"`，random-seed 每次必然不同）。v6=esp-2026-12-28 已实跑：根因③消失、
+XNU 到达 `09 BSD entry`（ADDENDUM 5）。
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
 | `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519`（不变） |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd`（不变） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f`（=v4=v5） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `a53b3d550411a4d4d4c4768c9ea16abbbb0cafc71be07215b1ada9b0213a51e9` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f`（=v4=v5） |
-| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `a24a3b3e24e90f3014217f29490c633358954ece1a4df556624b6be21f3dc130` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `36e7c6a7e65157781fdbf29fa6c62859110c1e549a6eefb66f56a78f574aa5ca`（=kernel.macho） |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `3669a66dee37c445c2e44038f80d79561705a191b208c25318bb8888236c864d` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `36e7c6a7e65157781fdbf29fa6c62859110c1e549a6eefb66f56a78f574aa5ca` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `5cefa1633013b67ef430efc335da5cf9b524c61a3ca23d8fd101fc00ad2c93d3` |
 | `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493`（不变） |
 | `esp/EFI/UniXNU/unixnu.toml` | 1,106 | `14c490e5b73ce86b60c801e5066ea0b842a31b4caf775f0c5a09f4d484b386ca`（不变） |
 
@@ -53,7 +54,7 @@ python3 scripts/build-acer-sfa14-11-esp.py \
 内核两个变体都在 kit 工作目录：完整 prelink（上面这份，推荐首跑）与
 native-only（`./unixnu build kernel --skip-prelink -D ../Macos` 随时重出，注意
 clean-env 规则 `env -u PYTHONPATH`；上一轮产物会被覆盖）。历史完整镜像在各自
-bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=esp-2026-12-27c、v5=esp-2026-12-27d（v4 起 kernel 同值 86af8ff0…）。
+bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=esp-2026-12-27c、v5=esp-2026-12-27d、v6=esp-2026-12-28（v4-v6 kernel 同值 86af8ff0…）。
 
 ## 1. 上盘（同一根 S2b USB，不覆盖 S2b 轮文件）
 
@@ -103,7 +104,7 @@ bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=
   DarwinBoot 配对规则允许零槽存在（源码审查级，round 18）。
 - 时间基 `timebase-hz=24000000`：F1 已闭环（round-35 实机打印 `cntfrq_el0=19200000`，
   见 `evidence/raw/S2B_R35_CNTFRQ_DIRECT_2026-12-27.jpg` 与 docs/ACPI_TABLES.md §4）。
-- v2/v3/v4/v5 实跑事实（修正版，详见 evidence ADDENDUM 1-4）：内核文本可达（A1 自 v5 起完整达成）。
+- v2/v3/v4/v5/v6 实跑事实（修正版，详见 evidence ADDENDUM 1-5）：内核文本可达（A1 自 v5 起完整达成）。
   v2/v3 同站点=根因①（AES 钉死绑定悬空，postModLoad 层级2权限异常）；**v4 实机确认该站点
   消失**，启动到 59.85 s：zone_init map/metadata 完成、`VM bootstrap done: 0 maps, 382 entries
   and 12 nodes left`、`standard timeslicing/background quantum`、`Scheduler: Default of cluster`
@@ -114,6 +115,11 @@ bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=
   `04 MAC policy init`**（OSLog/bank/telemetry/IONVRAM/vm 线程等真行全上屏；ADDENDUM 4）。
   v5 新站点=根因③：AppleImage4 作 MAC 策略加载后 image4r 初始化缺 `/chosen` 的
   `crypto-hash-method` → **直接 panic()**（reason=`non-sensical crypto hash method:`，参数为空；
-  **无 abort/esr 行属正常**，live-ESR 行只在异常型 panic 出现）。v6=ADT 注入该属性后重打包。
+  **无 abort/esr 行属正常**，live-ESR 行只在异常型 panic 出现）。v6=ADT 注入该属性后重打包
+  （kernel 不变）已实跑：**根因③站点消失，跨过 04，XNU 首次到达 `09 BSD entry`**；v6 新站点=根因④：
+  NativeAES `MetaClass::alloc+0x34` 的 bl 悬在 **`__LINKEDIT` 内部**（esr 0x8600000f=层级3权限、
+  far=pc；ld64 给 extern-absolute 引脚生成的 branch veneer 岛被合并器扩 __LINKEDIT 时吞掉；全镜像扫描
+  另有 7 个 Libm 同族点，属 Apple 片段内部，暂未上路径）。v7=绑定器改发**跳转垫片**（BRANCH26 引用的
+  引脚变真函数，无 veneer），kernel 重链。
   若再 panic：异常型仍必拍第 2 行 esr/far/sp/spsr；直接 panic 型则拍全 reason 行与前后各屏；
   若走到 mountroot 才失败=A1/A2 之后预期内（见本节第一条）。
