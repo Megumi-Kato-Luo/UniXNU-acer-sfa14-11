@@ -13,7 +13,9 @@ macos-4k-stack-alignment.patch
 yoga-early-boot-log.patch
 yoga-boot-diagnostics.patch
 defer-early-media-publication.patch
-yoga-macos-4k-va.patch
+# yoga-macos-4k-va.patch dropped 2026-12-27: kit arch series now carries native 4K support
+# (pmap_pt_attr_4k, native-4k-user-abi/block-split/signature-hash-cache), which the patched
+# tree shows merged upstream; the old device patch no longer applies (pmap.c context).
 yoga-macos-startup.patch
 yoga-console-scroll.patch
 yoga-mmio-guard.patch

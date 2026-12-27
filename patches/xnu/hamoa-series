@@ -6,4 +6,4 @@
 # baseline itself is 12c/3c on this SoC. Reapplication on OUR board is a
 # build-time TODO (evidence: baseline A/B, not this board yet).
 arch:../../../patches/xnu/sheng-platform-power.patch
-hamoa-oryon-smp.patch
+acer-oryon-smp.patch

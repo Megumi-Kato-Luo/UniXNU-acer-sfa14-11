@@ -8,9 +8,10 @@ CONFIG_XNU_BUILD_ARCHIVES=y
 CONFIG_XNU_SOURCE_CORECRYPTO14=y
 CONFIG_XNU_SOURCE_PTHREAD=y
 
-# 基线 finding：macos-27.3 上用 source crypto bootstrap（os 默认 prelinked 会丢掉 OSKext 用到的 prng_random）。
-# 该结论属于基线板的实机结果，本板需复现或按本板构建报告改写。
-CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+# 基线 finding：macos-27.3 上曾有"os 默认 prelinked 会丢 OSKext 用的 prng_random"→ 基线走 source。
+# 本板走 AES 闭包分支要求 prelinked（见下方 SOURCE_STORAGE 注释）；R2 实机出现 prng 症状
+# 即回退 source + 补 source-storage provider（风险已注记，A/B 预案）。
+CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 
 # 基线按板名写死 force_load 归档。本板改名后同步改名（2026-12-27）：
@@ -26,22 +27,33 @@ CONFIG_XNU_BOOT_PROGRESS=n
 # GPU 链为软目标，R2 之后再接（Adreno740/NativeMetal 未入 components，这里同步关）。
 CONFIG_XNU_NATIVE_ADRENO=n
 CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
-# 本板 R2 根 = RamBlock；基线的 source storage（USB/UFS）不启用。
+# 本板 R2 根 = RamBlock，走 **AES 闭包分支**（2026-12-27 实跑定案）：
+# SOURCE_STORAGE=n 时 build-xnu-4k-baseline.sh:755-784 直接 force_load 我们的
+# build/ram-block/libRamBlock.a（provider = scripts/build-s2b-staging.py，全板控）。
+# 分支前置条件：XNU_NATIVE_AES=1 + CRYPTO_BOOTSTRAP=prelinked + SOURCE_CORECRYPTO14=1。
+# 风险注记：基线在 27.3 实测"prelinked 会丢 OSKext 用的 prng_random"改走 source 模式，
+# 但 source-storage 闭包绑 Sheng 仓 package（本板无该依赖）。R2 实机若现 prng 症状再 A/B。
 CONFIG_XNU_SOURCE_STORAGE=n
+CONFIG_XNU_NATIVE_AES=y
 CONFIG_XNU_NATIVE_RAM_BLOCK=y
 
-CONFIG_XNU_OWNER_ROOT_AUDIT=y
-CONFIG_XNU_OWNER_ROOT_TRUST=y
-CONFIG_XNU_OWNER_CACHE_MOUNT=y
-CONFIG_XNU_OWNER_CACHE_STARTUP=y
-CONFIG_XNU_OWNER_BOOT_MANIFEST=y
-CONFIG_XNU_OWNER_DATA_MOUNT=y
-
-# 基线的 UUID 是 Yoga 自己数据卷的值，不是板级通用值。本板必须用本板数据卷的 UUID。
-CONFIG_XNU_OWNER_DATA_VOLUME_UUID="TBD-from-this-board-data-volume"
-
+# OWNER_* 家族 R2 smoke 全关（2026-12-27 实跑定）：kit 把这条链设计成全有或全无——
+# ROOT_AUDIT 要 verified probe（前置=IPSW 全镜像真实签名逐块验证，27 GB+下载小时级）；
+# ROOT_TRUST 要 AUDIT+verified block；CACHE_MOUNT←CACHE_STARTUP←BOOT_MANIFEST←DATA_MOUNT
+# 逐级依赖（build-xnu-4k-baseline.sh:315-457）。R2 目标 = 内核起 + RamBlock 根 +
+# 同 boot 两侧 seed 对比；owner 卷挂载随 storage 闭包路线（source-storage provider
+# 或 full probe）一并复活（porting.toml storage 记录）。
+CONFIG_XNU_OWNER_ROOT_AUDIT=n
+CONFIG_XNU_OWNER_ROOT_TRUST=n
+CONFIG_XNU_OWNER_CACHE_MOUNT=n
+CONFIG_XNU_OWNER_CACHE_STARTUP=n
+CONFIG_XNU_OWNER_BOOT_MANIFEST=n
+CONFIG_XNU_OWNER_DATA_MOUNT=n
 CONFIG_XNU_OWNER_CRYPTEX_FILES=n
-CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=n
+# Data 卷种子 UUID 保留为板级合同值（pack 阶段生成数据种子仍用同一值）：
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="89AD740E-4A68-47EC-8D3C-6DEC2BE00566"
+
 
 # 本板与基线的实际差异点（构建前逐项确认，逐条对应 docs/TODO_EVIDENCE.md）：
 #   C1/D2  I2C 控制器实例号与 HID 描述符地址（当前只有 mainline 参考值，见 board/i2c-map.md）

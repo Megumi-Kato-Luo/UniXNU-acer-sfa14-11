@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// RamBlockWindows -- channel B kernel adapter SKELETON (interface doc
-// docs/S2B_RAMBLOCK_INTERFACE.md sections 4/7, rounds 19-20).
+// RamBlockWindows -- channel B kernel adapter (interface doc
+// docs/S2B_RAMBLOCK_INTERFACE.md sections 4/7, rounds 19-20, wired round 44).
 //
-// EVIDENCE LEVEL: design inference. This file is NOT compiled and NOT run
-// anywhere: this workspace has no XNU/IOKit build. It exists so the kernel
-// wiring round has a reviewed shape to start from. Every IOKit pattern below
+// EVIDENCE LEVEL: compiled against the real XNU/IOKit headers of the pinned
+// profile 2026-12-27 (kernel_target audited object, arm64e) via
+// scripts/build-s2b-staging.py into libRamBlock.a. NOT yet run on device and
+// NOT instantiated at runtime (O1 open). Every IOKit pattern below
 // is taken from the pinned upstream snapshot
 // evidence/baseline/ramblock/NativeRamBlock.cpp (UniXNU/RamBlock @
 // 847e7207056bd9d2b93543b43cc272fdf6ebf57d) with line references; the pure
@@ -60,7 +61,11 @@ class RamBlockWindows : public IOBlockStorageDevice
   typedef IOBlockStorageDevice super;
   OSDeclareDefaultStructors(RamBlockWindows);
 
-  s2b_rb_state state;
+  // State table is IOMalloc'd, NOT embedded: s2b_rb_state carries
+  // S2B_RB_MAX_DESC (630) window slots ~ 50 KiB, which would blow the
+  // KALLOC_SAFE_ALLOC_SIZE static assert on the IOKit instance (found by
+  // the first real compile 2026-12-27). Allocated in start(), freed in stop().
+  s2b_rb_state *rbState = nullptr;
   IOLock *gate = nullptr;
   const uint8_t *table = nullptr;   // mapped URB1 block (kept for audit)
   uint64_t tableBytes = 0;
@@ -74,7 +79,7 @@ class RamBlockWindows : public IOBlockStorageDevice
     if (!len || (phys & 4095) ||
         phys < gPhysBase || len > gPhysSize || phys - gPhysBase > gPhysSize - len)
       return nullptr;                          // O2: harden after the stub test
-    return ml_static_ptovirt(phys);
+    return reinterpret_cast<void *>(ml_static_ptovirt(phys));
   }
 
 public:
@@ -102,23 +107,26 @@ public:
     }
 
     table = static_cast<const uint8_t *>(mapRange(nullptr, phys, bytes));
-    if (!table) { ram_block_windows_failures++; return false; }   // O2 gate
+    if (!table) { __atomic_add_fetch (&ram_block_windows_failures, 1u, __ATOMIC_RELAXED); return false; }   // O2 gate
     tableBytes = bytes;
     if (!(gate = IOLockAlloc())) return false;
+    rbState = static_cast<s2b_rb_state *>(IOMalloc(sizeof (s2b_rb_state)));
+    if (!rbState) return false;
+    bzero (rbState, sizeof (s2b_rb_state));
 
     // ---- validate + resolve (host-tested core) ----
-    if (s2b_rb_setup(table, tableBytes, mapRange, nullptr, &state) != S2B_RBWIN_OK) {
+    if (s2b_rb_setup(table, tableBytes, mapRange, nullptr, rbState) != S2B_RBWIN_OK) {
       IOLog("rbwin: handoff table rejected (phys 0x%llx bytes 0x%llx)\n", phys, bytes);
-      ram_block_windows_failures++;
+      __atomic_add_fetch (&ram_block_windows_failures, 1u, __ATOMIC_RELAXED);
       return false;
     }
 
     // ---- per-window digest recompute: D4 channel-B acceptance hook ----
     uint32_t badWin = 0;
-    if (s2b_rb_verify(&state, &badWin) != 1) {
+    if (s2b_rb_verify(rbState, &badWin) != 1) {
       // index only, never serials (redaction rule)
       IOLog("rbwin: window %u digest mismatch -- loader and kernel disagree\n", badWin);
-      ram_block_windows_failures++;
+      __atomic_add_fetch (&ram_block_windows_failures, 1u, __ATOMIC_RELAXED);
       return false;
     }
     {
@@ -127,10 +135,10 @@ public:
       // NativeRamBlock.cpp:437-449 instead of the host sha)
     }
 
-    capacity = state.wholeDiskLbaCount;
-    ram_block_windows_count = state.nwin;
+    capacity = rbState->wholeDiskLbaCount;
+    ram_block_windows_count = rbState->nwin;
     ram_block_windows_bytes = 0;
-    for (uint32_t i = 0; i < state.nwin; i++) ram_block_windows_bytes += state.win[i].bufferBytes;
+    for (uint32_t i = 0; i < rbState->nwin; i++) ram_block_windows_bytes += rbState->win[i].bufferBytes;
 
     // ---- solid-state characteristics (pattern: NativeRamBlock.cpp:446-451) ----
     // ---- transfer limits for IOBlockStorageDriver (pattern: 453-466) ----
@@ -145,23 +153,8 @@ public:
   {
     ram_block_windows_ready = 0;
     if (gate) { IOLockFree(gate); gate = nullptr; }
+    if (rbState) { IOFree (rbState, sizeof (s2b_rb_state)); rbState = nullptr; }
     super::stop(provider);
-  }
-
-  // ---- media reporting ----
-  IOReturn reportMediaSize(IOBlockStorageDevice::MediaSize *major, bool primary) override
-  {
-    // virtual disk = source whole disk; reads outside staged windows EIO.
-    // GPT headers are MUST-staged (interface 5), so APFS can probe/mount the
-    // staged System volume root while unsurfaced reads fail.
-    if (primary) {
-      major->byteCount = capacity * 512;
-      major->blockSize = 512;
-      major->preferredBytesPerIo = 65536;   // TODO: measure; prototype guess
-      major->alignment = 0;
-      major->flags = 0;                     // TODO: read-only flag? check struct
-    }
-    return kIOReturnSuccess;
   }
 
   IOReturn doEjectMedia() override { return kIOReturnUnsupported; }
@@ -170,6 +163,18 @@ public:
   IOReturn reportMaxValidBlock(UInt64 *value) override { *value = capacity - 1; return kIOReturnSuccess; }
   IOReturn reportRemovability(bool *value) override { *value = false; return kIOReturnSuccess; }
   IOReturn reportWriteProtection(bool *value) override { *value = true; return kIOReturnSuccess; }
+
+  // ---- remaining IOBlockStorageDevice pure virtuals (pattern: upstream
+  // NativeRamBlock.cpp lines 355-365 of the pinned snapshot) ----
+  UInt32 doGetFormatCapacities(UInt64 *, UInt32) const override { return 0; }
+  char *getVendorString() override { return const_cast<char *>("UniXNU acer-sfa14-11"); }
+  char *getProductString() override { return const_cast<char *>("Staged window RAM block storage"); }
+  char *getRevisionString() override { return const_cast<char *>("1.0"); }
+  char *getAdditionalDeviceInfoString() override { return const_cast<char *>("volatile staged windows; no persistent trust claim"); }
+  IOReturn reportEjectability(bool *value) override { *value = false; return kIOReturnSuccess; }
+  IOReturn reportMediaState(bool *present, bool *changed) override {
+    *present = ram_block_windows_ready != 0; if (changed) *changed = false; return kIOReturnSuccess;
+  }
 
   // ---- the only data path: read (red line: S2b is read-only) ----
   IOReturn doAsyncReadWrite(IOMemoryDescriptor *buffer, UInt64 block, UInt64 nblk,
@@ -191,7 +196,7 @@ public:
     //   if (r == S2B_RBWIN_OK) copy stage -> buffer (writeClientParts...)
     //   else if (r == S2B_RBWIN_EIO) ram_block_windows_eio++;
     // completion->action(completion->target, r == 0 ? kIOReturnSuccess : kIOReturnIOError, ...);
-    ram_block_windows_reads++;
+    __atomic_add_fetch (&ram_block_windows_reads, 1ULL, __ATOMIC_RELAXED);
     IOLockUnlock(gate);
     return kIOReturnUnsupported;   // skeleton: not wired yet, deliberately loud
   }

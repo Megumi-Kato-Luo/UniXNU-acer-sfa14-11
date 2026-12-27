@@ -46,10 +46,14 @@ patch_series = ["arch:patches/xnu/series", "device:patches/xnu/hamoa-series", "o
 # 当前为骨架、会响亮拒绝；corecrypto/libpthread 沿用基线角色，脚本内容基线快照
 # 未含，首轮 build smoke 时按 kit 机制补齐）。
 archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "build-libpthread-kernel.py",
   "build-acer-sfa14-11-stage1-stubs.py",
   "build-s2b-staging.py",
   "component:ArmDTPlatform",
   "component:ArmCpu",
+  "component:SoftwareAES",
 ]
 [kernel.embedded_components]
 RamBlock = "build-s2b-staging.py"
