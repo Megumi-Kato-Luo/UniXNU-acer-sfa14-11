@@ -1,0 +1,41 @@
+diff --git a/osfmk/arm64/sleh.c b/osfmk/arm64/sleh.c
+--- a/osfmk/arm64/sleh.c
++++ b/osfmk/arm64/sleh.c
+@@ -763,9 +763,21 @@
+ panic_with_thread_kernel_state(const char *msg, arm_saved_state_t *ss)
+ {
+ 	boolean_t ss_valid;
++	uint64_t live_esr = 0, live_far = 0, live_spsr = 0, live_sp = 0;
+ 
+ 	ss_valid = is_saved_state64(ss);
+ 	arm_saved_state64_t *state = saved_state64(ss);
++
++	/* acer-sfa14-11 R2: the saved frame may itself be corrupt when the
++	 * faulting control flow wandered (observed: saved-state pointer in
++	 * kernel text). ESR_EL1/FAR_EL1/SPSR_EL1 still hold the real
++	 * exception record until exception return, so re-read them here and
++	 * put them on the first panic line, which is proven to reach the
++	 * console even when the dump is cut off mid-way. */
++	__asm__ volatile("mrs %0, esr_el1" : "=r"(live_esr));
++	__asm__ volatile("mrs %0, far_el1" : "=r"(live_far));
++	__asm__ volatile("mrs %0, spsr_el1" : "=r"(live_spsr));
++	__asm__ volatile("mov %0, sp" : "=r"(live_sp));
+ 
+ 	os_atomic_cmpxchg(&original_faulting_state, NULL, state, seq_cst);
+ 
+@@ -786,6 +798,7 @@
+ 
+ 
+ 	panic_plain("%s at pc 0x%016llx, lr 0x%016llx (saved state: %p%s)\n"
++	    "\tesr 0x%016llx far 0x%016llx sp 0x%016llx spsr 0x%016llx\n"
+ 	    "\t  x0:  0x%016llx x1:  0x%016llx  x2:  0x%016llx  x3:  0x%016llx\n"
+ 	    "\t  x4:  0x%016llx x5:  0x%016llx  x6:  0x%016llx  x7:  0x%016llx\n"
+ 	    "\t  x8:  0x%016llx x9:  0x%016llx  x10: 0x%016llx  x11: 0x%016llx\n"
+@@ -796,6 +809,7 @@
+ 	    "\t  x28: 0x%016llx fp:  0x%016llx  lr:  0x%016llx  sp:  0x%016llx\n"
+ 	    "\t  pc:  0x%016llx cpsr: 0x%08x         esr: 0x%016llx  far: 0x%016llx\n",
+ 	    msg, state->pc, state->lr, ss, (ss_valid ? "" : " INVALID"),
++	    live_esr, live_far, live_sp, live_spsr,
+ 	    state->x[0], state->x[1], state->x[2], state->x[3],
+ 	    state->x[4], state->x[5], state->x[6], state->x[7],
+ 	    state->x[8], state->x[9], state->x[10], state->x[11],

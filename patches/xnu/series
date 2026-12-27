@@ -19,3 +19,4 @@ defer-early-media-publication.patch
 yoga-macos-startup.patch
 yoga-console-scroll.patch
 yoga-mmio-guard.patch
+native-panic-live-esr.patch
