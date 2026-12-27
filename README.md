@@ -1,61 +1,54 @@
-# UniXNU Acer Swift Go Pro AI SFA14-11 前置工作区
+# UniXNU 设备仓：Acer Swift Go Pro AI SFA14-11（macOS 27.3 移植）
 
-本目录是开发前的数据与工作准备，不是板级仓库，不含可构建代码。
-产物分两类：`docs/` 按 `UniXNU/LLM-Docs` 文件职责命名，可直接搬进 LLM-Docs；`board/` 按板级仓库占位，供 Mac 端导入建仓。
+本仓是 UniXNU 路线下的**板级设备仓**（Format 2，字段结构照基线
+`ccmd16/UniXNU-yoga-slim7x`）：板配置、defconfig、DTS、补丁 series、打包/绑定脚本、
+证据档案与移植记录。内核构建经由同级 kit 仓（`../UniXNU` @ `ef97191f…`，
+https://github.com/UniXNU/UniXNU ）完成；方法见 https://unixnu.com/zh/ 。
 
-Language: 简体中文 | [English](en/README.md)
+**当前状态（2026-12-28）**：R2 内核上板轮。引导链与内核控制台已实机走通；两轮 panic
+根因已闭环（①AES 钉死绑定悬空→本仓绑定器，v4 实机确认消失；②DTS intc 惯例
+`interrupts`→已删属性重打包）。待上盘= **bundle v5**
+（`../UniXNU/out/acer-sfa14-11/esp-2026-12-27d/`，哈希表见 `docs/R2_KERNEL_RUNBOOK.md` §0）。
+**换机/换 agent 从 `docs/HANDOVER.md` 入场**（状态快照、迁移清单、命令、队列、开场提示词）。
+
+Language: 简体中文 | [English](en/README.md)（早期文档镜像，内容落后于 zh）
 
 ## 设备
 
-Acer Swift Go Pro AI SFA14-11-QWU1，Snapdragon X Elite X1E-78-100（Windows 侧设备名 `X1E78100`），Adreno X1-85，32 GB 内存，1 TB NVMe，BOE0A92 面板。
+Acer Swift Go Pro AI SFA14-11-QWU1：Snapdragon X Elite X1E-78-100（Windows 设备名
+`X1E78100`），Adreno X1-85，32 GB RAM，Kingston 1 TB NVMe，BOE0A92 面板，WCN7850
+Wi-Fi/蓝牙。OS profile：macos-27.3-26C5035r（arm64e，xnu-12377.121.6 源码 + 原始
+kernelcache 预链接合并；4 KiB 页）。
 
-## 文件职责
+## 文件职责（当前布局）
 
-| 文件 | 职责 |
+| 路径 | 职责 |
 | --- | --- |
-| `docs/HARDWARE_FACTS.md` | 按功能块的事实表，每块下挂逐节点待核子表，逐条标证据等级 |
-| `docs/TODO_EVIDENCE.md` | 待采清单，含可直接执行的命令与所需权限 |
-| `docs/NEGATIVE_RESULTS.md` | 已确认负结果与推翻的旧结论 |
-| `docs/NVME_PCIE_PLAN.md` | 内部 NVMe 根卷与 X1E PCIe 的决策树、门槛分解（S2a/S2b/S2c）、待采项与实机探针 |
-| `docs/ACPI_TABLES.md` | 本板 ACPI 固件表解析（IORT/MCFG/MADT/GTDT/PPTT/DSDT 等），存储 SID、ECAM、12 核与 ITS 的固件级证据；§6 为 DSDT（HID-over-I2C、QUP SE 映射） |
-| `docs/G1_RUNBOOK.md` | G1 运行手册：UEFI Shell 对位内部 NVMe 的 `EFI_BLOCK_IO`（S2b/loader 前置）；2026-12-25 四跑全量收口 |
-| `docs/S2B_RUNBOOK.md` | S2b 实机运行手册：机制轮 R1-A（通道 A）/R1-B（通道 B），stageonly 版 S2bStage.efi，只读红线与核对链 |
-| `docs/R2_XNU_BUILD.md` | R2 XNU 构建路径评估：kit 实解析通过、xnu-12377 源 + macOS 27.3 IPSW/prelink 链、宿主三选一、本板设备仓缺口清单 |
-| `docs/S2B_RAMBLOCK_INTERFACE.md` | S2b loader↔内核 RamBlock 交接接口草案（D4 合同落地；Draft，设计推断为主） |
-| `tools/g1_uefi/` | ARM64 UEFI Shell 二进制（哈希见 provenance）与进壳自动执行的只读探针 `startup.nsh` |
-| `s2b_proto/` | S2b 一级暂存原型：无依赖双模逻辑层（DBRDISK1 打包/校验、seedIdentity、GPT、定位规则；主机侧单测全过，构建单测级）+ `uefi/` 薄层（通道 A 全链路；已全量 edk2 真建出 `S2bStage.efi`，编译/链接级，未上机） |
-| `tools/s2b_pack/` | 打包期 ADT 槽预置工具（`adt_slots.py`：FDT→ADT、place/check/fill 16B 零槽；镜像 DarwinBoot 原地补丁与配对存在规则，构建单测级） |
-| `evidence/build/` | 构建产物归档（`s2bstage/`：S2bStage.efi + map + PROVENANCE） |
-| `evidence/acpi/`、`evidence/dsdt/` | 15 张 ACPI 固件表原始 `.bin` 与 DSDT 反编译 `.dsl`（MSDM 属凭据不入库） |
-| `evidence/g1/` | G1（UEFI Shell）观测转写：固件为内部 NVMe 按 GPT 分区发布 `EFI_BLOCK_IO`（EUI64 已脱敏） |
-| `docs/FIRMWARE_MANIFEST.md` | 固件清单与哈希，二进制不入本工作区 |
-| `docs/HANDOFF_TO_MAC.md` | Mac 端开工前检索与交接说明 |
-| `board.toml` | 板级配置占位，字段结构照 `ccmd16/UniXNU-yoga-slim7x` Format 2 |
-| `configs/acer_sfa14_11_macos_defconfig` | defconfig 占位 |
-| `dts/acer_sfa14_11.dts` | 板级 DTS 占位骨架 |
-| `board/i2c-map.md` | ACPI I2C 节点与 HID 设备映射；2026-12-25 由 DSDT 收口 `_UID`＝SE+1＝mainline 标签+1 |
-| `porting.toml` | 移植记录占位，9 个 `[[area]]`（含新增 `pcie`），字段语义照基线 |
-| `tools/iort_dump.py` | 离线解析目标机导出的 ACPI IORT（节点列表 + ID mapping 启发式扫描），供 G8/W2 回填 |
-| `tools/dump_acpi_windows.ps1` | 在目标机管理员 PowerShell 上用 kernel32 `EnumSystemFirmwareTables`/`GetSystemFirmwareTable` 导出全部 ACPI 表（W1）。不用 WMI，见负结果第 15 条 |
-| `feeds.toml` | 上游 pin 占位（sm8750 与 Sm8550Platform），照基线 |
-| `evidence/` | 本轮 Windows 侧原始采集快照（脱敏） |
-| `evidence/baseline/` | 基线文件快照（DTS、defconfig、board.toml、feeds.toml）+ 组件钉定源码（`ramblock/`、`darwinboot/`、`unixnu-app/`，哈希见 provenance） |
-| `evidence/upstream/` | mainline 文件快照与 `provenance.csv`（仓库、相对路径、完整 SHA、字节数、SHA-256、抓取日期） |
+| `docs/HANDOVER.md` | **交接单一入口**（本文档之上的详细版） |
+| `docs/R2_KERNEL_RUNBOOK.md` | R2 上板轮操作规程：工件哈希表 §0、上盘/拍照/验收序列、解释预案 |
+| `evidence/build/r2-plain-panic-analysis-2026-12-27.md` | panic 取证主档案（ADDENDUM 1/2/3=两轮根因链+实机证明） |
+| `docs/HARDWARE_FACTS.md` / `docs/TODO_EVIDENCE.md` / `docs/NEGATIVE_RESULTS.md` | 事实表（逐条标证据等级）/ 待采清单 / 负结果归档 |
+| `docs/S2B_RUNBOOK.md` / `docs/G1_RUNBOOK.md` / `docs/S2B_RAMBLOCK_INTERFACE.md` | RamBlock 机制轮 runbook 与 loader↔内核接口合同（D4） |
+| `docs/ACPI_TABLES.md` / `docs/NVME_PCIE_PLAN.md` / `docs/FIRMWARE_MANIFEST.md` / `docs/MAC_CONFIRM_LIST.md` | 固件表解析、NVMe/PCIe 规划（S2a/S2b/S2c）、固件清单、待确认清单 |
+| `docs/R2_XNU_BUILD.md` / `docs/HANDOFF_TO_MAC.md` | R2 构建路径评估、早期（Windows 采集阶段）交接说明 |
+| `board.toml` / `configs/` / `dts/` / `patches/xnu/` / `feeds.toml` / `unixnu.lock` | 板定义与 ADT 合同、defconfig（含决策注释）、设备树（含来源标注）、XNU 补丁 series（SMP/仪表化/守卫）、上游 pin |
+| `scripts/` | 设备侧脚本：ESP 打包、RamBlock staging（build-s2b-staging.py）、stage1 stubs、**AES 绑定器**（每轮从 profile 钉死原始 kc derive 绑定+交叉核对）、fileset 取证三件套（analyze-aes-fileset-symbols / compare-aes-fragments / symbolize-fileset） |
+| `porting.toml` | 移植记录（14 个 `[[area]]`，证据行 revision=完整 40 位 SHA；用 kit 仓 `scripts/porting-record.py check --device <本仓>` 做提交门禁） |
+| `evidence/raw/` | 全部设备照片（逐张 sha256）；回传件（staged*.dbr/handoff.bin）不入库只记哈希 |
+| `evidence/build/` | 构建产物归档：`stage1apps/`（UniXNU.efi+DarwinBoot.efi=打包输入）、`s2bstage/`、内核/panic 分析档案 |
+| `evidence/s2b/` / `evidence/g1/` / `evidence/acpi/` / `evidence/dsdt/` / `evidence/baseline/` / `evidence/upstream/` | 机制轮核对链、UEFI Shell 观测、ACPI 原始表与 DSDT、基线快照、mainline 快照+provenance.csv |
+| `s2b_proto/` / `tools/` / `board/` | S2b 双模原型（含 edk2 真建的 S2bStage.efi 源码）、G1 探针与 s2b_pack 工具、stage1 应用 dsc 与 i2c-map |
 
-## 证据分级
+## 证据分级与红线
 
-沿用 `UniXNU/LLM-Docs` CONTRIBUTING 的五级：设计推断、源码审查、构建单测、单轮实机、A/B 交错或完整实机回归。
+沿用 `UniXNU/LLM-Docs` CONTRIBUTING 的五级：设计推断、源码审查、构建单测、单轮实机、
+A/B 交错或完整实机回归。**Windows 侧观测不等于 XNU 实机通过**；`[S]`（外部源码审查）
+不等于本板事实。外部引用以完整抓取为前提（HTTP 状态、字节数、SHA-256 核对，
+快照在 `evidence/upstream/`）。照片/回传转写必须主机侧比对后才可入档；负结果按
+目标/方法/观测/边界/重测 入 `docs/NEGATIVE_RESULTS.md`。
 
-本轮所有条目只有两类：源码审查，以及"单轮实机（Windows 侧观测）"。Windows 侧观测不等于 XNU 实机通过，不得写成实机通过。
-
-外部引用以完整抓取为前提：核对 HTTP 状态、字节数与 SHA-256，限流错误页或重定向不能当作文件内容。快照与清单在 `evidence/upstream/`。
-
-## 脱敏
-
-本工作区文件内不含本机绝对路径、设备序列号、个人用户名、凭据与无关工具标识。路径一律用仓库相对路径。`evidence/` 快照中的卷 GUID 已省略。
-
-## 硬门槛与软目标
+脱敏：仓库文件内不含本机绝对路径、设备序列号、个人用户名、凭据；路径一律仓库相对；
+卷 GUID/EUI64/MAC 已脱敏；MSDM 类凭据不入库。
 
 硬门槛：内部 NVMe 作根卷，显示点亮含亮度控制，I2C-HID 输入可用，网络可用。
-软目标：GPU 加速；GPU 无法点亮时接受 GOP 无加速桌面；内置音频；睡眠。
-放弃：NPU、Continuity、内置摄像头。
+软目标：GPU 加速（GOP 兜底）、内置音频、睡眠。放弃：NPU、Continuity、内置摄像头。

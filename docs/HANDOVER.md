@@ -1,0 +1,149 @@
+# 交接文档（换机 / 换 agent，2026-12-28）
+
+本文是给**新机器上的下一个 agent（或人类）**的单一入口：项目状态快照、迁移清单、
+复现与验证锚点、工作队列、证据纪律、已知坑。开工前请通读本文件 +
+`docs/R2_KERNEL_RUNBOOK.md` + `evidence/build/r2-plain-panic-analysis-2026-12-27.md`，
+并按 §7 的提示词开场。
+
+## 1. 项目一句话
+
+按 https://unixnu.com/zh/ 的方法把 macOS 27.3（build 26C5035r）移植到
+**Acer Swift Go Pro AI SFA14-11-QWU1**（Snapdragon X Elite X1E-78-100，Adreno X1-85，
+32 GB RAM，Kingston NVMe，BOE0A92 面板，WCN7850 Wi-Fi），走"EL1 4 KiB + 标准 UEFI
+引导链 + 源码重建 XNU + 原始 kernelcache 预链接合并"路线。
+
+## 2. 当前状态（R2 内核上板轮，进度以此为准）
+
+- 引导链已实机走通：USB ESP → F12 启动菜单 → UniXNU 菜单 → DarwinBoot → 内核 vc-text
+  控制台（A1 语义部分达成）。
+- 已解决根因①：kit 回退 AES 绑定钉死他板地址 → 本仓绑定器每轮从 profile 钉死原始 kc
+  重 derive（证据 ADDENDUM 1/2；v4 实机确认旧 panic 站点消失）。
+- 已解决根因②：DTS intc 节点带 Linux 惯例 `interrupts` 属性 → XNU IODT NULL parent
+  空指针（ADDENDUM 3；v4 实机触发，v5 修复，**未上板验证**）。
+- 当前待上盘工件 = **bundle v5**：`<kit>/out/acer-sfa14-11/esp-2026-12-27d/`，哈希表见
+  runbook §0（kernel `86af8ff0…` 两变体同值；ADT `252613ff…`/`49c025ea…`；
+  DarwinBoot/BOOTAA64/blob/toml 与 v2 以来不变）。
+- 内核启动最深事实：59.85 s，根 kext 类注册链完整走完、崩在 kext start() 阶段的
+  IODT 中断映射（bsd_init 未到达）。
+- 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
+  含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
+  `.workbuddy/memory/`（逐日 append-only，第五十七轮止）。
+
+## 3. 两仓布局与版本锚点
+
+```
+<工作区>/
+├── UniXNU/          # kit 主仓（github.com/UniXNU/UniXNU）@ ef97191f9624513d043f72de91f778d8e3f4f3d3
+│   └── out/
+│       ├── ipsw/26C5035r/kernelcache.decompressed      # sha256 d1003b51…（profile 钉死）
+│       └── acer-sfa14-11/esp-2026-12-27{,b,c,d}/       # bundle v2..v5（v5=上盘件）
+└── Macos/           # 设备仓（github.com/Megumi-Kato-Luo/UniXNU-acer-sfa14-11）
+```
+
+- `board.toml [package] unixnu = "../UniXNU"`：**相对位置必须保持**。
+- 源码 pin 全在 `unixnu.lock`（xnu ac9718fb…、edk2 cfb93724…、sm8750 feaa135d… 等）。
+- 设备仓 HEAD 即最新状态；开工先 `git pull` 确认拿到 `d1007a0` 及以后。
+
+## 4. 换机迁移清单
+
+必须带走（git 已含）：设备仓全部（含 `evidence/build/stage1apps/{UniXNU,DarwinBoot}.efi`
+= 打包输入、全部照片哈希、日志、补丁、脚本）。
+
+git 之外，按序：
+
+1. **kit 克隆**：`git clone https://github.com/UniXNU/UniXNU.git && git checkout ef97191f…`
+   放到设备仓同级 `../UniXNU`。
+2. **原始 kernelcache**（124,518,400 B，sha256 `d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9`）：
+   直接拷 `<kit>/out/ipsw/26C5035r/kernelcache.decompressed` 到新机同路径
+   （重新 fetch 要拉 27 GB IPSW，避免）。
+3. **bundle v5**（约 397 MB）：拷 `<kit>/out/acer-sfa14-11/esp-2026-12-27d/` 到新机同路径。
+   双重作用：① 上盘件；② **首轮 `build kernel` 的绑定器布局输入**——
+   `scripts/build-acer-sfa14-11-software-aes-bindings.py` 需要"上一已预链接镜像"做
+   交叉核对（优先 `<work>/kernel/kernel.macho`，否则 glob `*/esp-*/…/kernel.macho`）；
+   若不带任何 bundle 又从零构建，绑定器会找不到布局源而中止。
+4. **工具链**：Xcode 26.5（iPhoneOS26.5 SDK；kernel 必需）；python3 ≥3.10；unifdef；
+   dtc（打包必需；本机 `tools-bin/` 里的 dtc/cmake/ninja 是 **x86_64** 二进制，Apple
+   Silicon 新机建议重新获取 arm64 版而不是拷二进制）。edk2 全套（Arm GNU 13.2）仅在
+   重建 stage1 应用时需要——`evidence/build/stage1apps/` 两个 .efi 已入库，常规开发不必。
+5. 磁盘：kit 完整构建工作树 + out 约 20 GB 量级，预留。
+
+## 5. 关键命令（全部从 `<kit>` 目录跑，`-D` 指设备仓）
+
+```
+./unixnu defconfig acer_sfa14_11_macos_defconfig -D ../Macos
+./unixnu build kernel -D ../Macos                     # 增量；含本仓 AES 绑定器 + prelink
+./unixnu build kernel --skip-prelink -D ../Macos      # native-only 对照件（会被覆盖，随用随出）
+python3 ../Macos/scripts/build-acer-sfa14-11-esp.py \
+  --kit-root . --kernel out/acer-sfa14-11/macos-27.3-26C5035r/acer_sfa14_11_macos/kernel/kernel.macho \
+  --initrd out/acer-sfa14-11/esp-2026-12-27d/esp/EFI/UniXNU/Payloads/scratch-data.img \
+  --output-dir out/acer-sfa14-11/esp-<新标记> --dtc <dtc 路径>
+python3 scripts/porting-record.py check --device ../Macos   # 提交前必跑，14 区要绿
+```
+
+诊断工具（设备仓内）：`scripts/symbolize-fileset.py`（fileset 全符号定位：
+pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
+`scripts/compare-aes-fragments.py`。上盘与验收流程一律照 `docs/R2_KERNEL_RUNBOOK.md`。
+
+（WorkBuddy 沙箱环境注意：若 python 被注入 sitecustomize，构建用 `env -u PYTHONPATH`
+干净环境；原生终端不需要。）
+
+## 6. 工作队列（优先级从上到下）
+
+1. **v5 上盘**（根因②的实机验证）：预期跨过 IODT 站点，走完根 kext start →
+   `bsd_init`/mountroot（那里失败=预期内，A1 完整达成）。panic 必拍第 2 行
+   `esr/far/sp/spsr`；照片回传→哈希入 `evidence/raw/`→主机比对→入 ADDENDUM。
+2. **A2/D4 闭环**：菜单选 `seed` 条目，内核 NativeRamBlock 身份行 vs 主机对 bundle 内
+   `scratch-data.img` 算出的 `7028d78a…9dd43ab`；换轮必须连同新回传 staged.dbr 重打包
+   （同 boot 两侧哈希规则）。
+3. **O1-O4**：RamBlock 通道 B 适配类接线（`scripts/build-s2b-staging.py`）。
+4. **R2b display fork**（LEGACY 翻 y 的归档脚本 fork）与 S2a USB（QcomDwc3）。
+5. **owner 家族复活**（source-storage provider 或 full verified probe）→ S2c。
+6. **R3+ 上游回报包**：kit 回退 AES 绑定按 profile 失配（本仓绑定器=可贴参考实现）；
+   prelinked OSKext prng define 不对称（vermeer 同判，本板用 stage1-stubs glue）；
+   prelinked 无 `__fips_hmacs` 创建步骤（本板 `-sectcreate` 预留）；RamBlock×非
+   source-storage 强制 AES 闭包门（baseline.sh:223-226）判别轮无法关 AES。
+7. 硬件证据队列：见 `docs/TODO_EVIDENCE.md`（Wi-Fi/蓝牙、I2C-HID、显示、USB）。
+
+## 7. 给下一个 agent 的开场提示词（直接粘贴）
+
+```
+接手 UniXNU Acer SFA14-11 macOS 移植项目（设备仓=当前工作区，kit 在同级 ../UniXNU
+@ ef97191f）。开工顺序：
+1) 通读 docs/HANDOVER.md（状态、迁移锚点、队列都在里面），再读
+   docs/R2_KERNEL_RUNBOOK.md 和 evidence/build/r2-plain-panic-analysis-2026-12-27.md
+   （ADDENDUM 1/2/3=两轮根因链）；需要更早历史就看 .workbuddy/memory/ 逐日日志。
+2) 校验本机状态与锚点：git log 顶部含 d1007a0；porting-record check 14 区绿；
+   ../UniXNU/out/ipsw/26C5035r/kernelcache.decompressed sha256 以 d1003b51 开头；
+   ../UniXNU/out/acer-sfa14-11/esp-2026-12-27d manifest 与 runbook §0 一致。
+   任一不符先停下报告，不要猜。
+3) 当前动作=v5 bundle 上盘轮的"等待实拍→解码→修复"循环（HANDOVER §6 第 1 条），
+   之后按 §6 队列推进。所有照片转写（哈希/地址类）必须主机侧比对后才可入档；
+   负结果按 目标/方法/观测/边界/重测 入 NEGATIVE_RESULTS；porting.toml 证据行的
+   revision 用完整 40 位 commit SHA；每轮收尾跑 porting-record check + git 提交，
+   推送由用户执行。
+```
+
+## 8. 证据纪律（项目级硬规则）
+
+- 五级证据等级（源码审查 [S]/基线沿用 [B]/主机 [H]/设备 [W]/…）逐条标注；
+  `[S]` 不等于本板事实。
+- 一切设备观测以照片/回传件哈希为准：`evidence/raw/R2_<轮>_<内容>_2026-12-27.jpg`，
+  转写必过主机比对（本项目已三次栽在 0↔8、I↔0、丢位 OCR）。
+- `porting.toml` 的 limits/next_action/findings 与证据行是跨轮交接的唯一权威状态；
+  每轮更新 + `porting-record.py check` 全绿后才提交。
+- 文档不写个人路径/凭据；磁盘/分区原始导出含序列号类信息一律脱敏后入库。
+
+## 9. 已知坑速查
+
+| 坑 | 一句话 |
+| --- | --- |
+| fileset entry 字段 | Apple kc 与 kit 镜像里都存 **vm**（减 0xfffffff007004000=文件偏移）；entry_id 位置 kc=cmd+32、kit=cmd+24 |
+| nlist type | 内层 kext symtab 多为 n_type=0xf，过滤只排 UNDF/stab，别要求 N_SECT |
+| lr/x8 形态 | arm64e 签名指针：只信低位，去 PAC 后再符号化 |
+| RamBlock×AES | baseline.sh:223-226 强制 AES 闭包，`NATIVE_AES=n` 判别轮在 RamBlock 下不可行 |
+| prng glue | prelinked 下 OSKext 引用悬空，本板 stage1-stubs 提供 original()=NULL glue |
+| __fips_hmacs | prelinked 模式无人创建，本板 `-sectcreate` 预留 32B 字段（scripts/data/fips-post-field.bin） |
+| timebase | 硬件 19.2 MHz 实机坐实；boot-args 24 MHz 是基线性能覆盖项，不是硬件值 |
+| ESP 漂移 | 固件每次 boot 重写 PersistentInfo.bin → 两侧哈希必须同 boot 闭环 |
+| 绑定器前置 | 首轮 build 前必须有上一轮 prelinked 镜像或 esp bundle 在位（§4 第 3 条） |
+| tools-bin | 本机是 x86_64 二进制（Rosetta 可跑），Apple Silicon 新机建议重装 arm64 |
