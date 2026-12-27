@@ -61,7 +61,8 @@ git 之外，按序：
    `scripts/build-acer-sfa14-11-software-aes-bindings.py` 需要"上一已预链接镜像"做
    交叉核对（优先 `<work>/kernel/kernel.macho`，否则 glob `*/esp-*/…/kernel.macho`）；
    若不带任何 bundle 又从零构建，绑定器会找不到布局源而中止。
-4. **工具链**：Xcode 26.5（iPhoneOS26.5 SDK；kernel 必需）；python3 ≥3.10；unifdef；
+4. **工具链**：Xcode 26.5（iPhoneOS26.5 SDK；kernel 必需）；python3 ≥3.11（porting-record 与 kit 构建链脚本依赖 tomllib，系统自带 3.9 不够；
+   现机 2026-12-28 起为 brew python@3.12，`~/.zprofile`/`~/.zshrc` 已把 libexec/bin 置 PATH 前）；unifdef；
    dtc（打包必需；本机 `tools-bin/` 里的 dtc/cmake/ninja 是 **x86_64** 二进制，Apple
    Silicon 新机建议重新获取 arm64 版而不是拷二进制）。edk2 全套（Arm GNU 13.2）仅在
    重建 stage1 应用时需要——`evidence/build/stage1apps/` 两个 .efi 已入库，常规开发不必。
@@ -146,4 +147,5 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 | timebase | 硬件 19.2 MHz 实机坐实；boot-args 24 MHz 是基线性能覆盖项，不是硬件值 |
 | ESP 漂移 | 固件每次 boot 重写 PersistentInfo.bin → 两侧哈希必须同 boot 闭环 |
 | 绑定器前置 | 首轮 build 前必须有上一轮 prelinked 镜像或 esp bundle 在位（§4 第 3 条） |
-| tools-bin | 本机是 x86_64 二进制（Rosetta 可跑），Apple Silicon 新机建议重装 arm64 |
+| tools-bin | x86_64 二进制；现机（2026-12-28 换机后）为 Intel x86_64，原生可用；Apple Silicon 新机需重取 arm64 |
+| ADT random-seed | kit 每次生成 ADT 注入 `os.urandom(256)` 到 `/chosen/random-seed`（kit `scripts/unixnu/devicetree.py:343`）⇒ ADT sha256 **跨打包不可复现**（同输入亦然）；打包/上盘比对锚点=尺寸+非-ADT 文件哈希+`cmp -l` 差异块定位（预期仅 256 B 种子块） |

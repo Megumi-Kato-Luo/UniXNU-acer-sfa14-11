@@ -18,7 +18,7 @@ ADT 由修正后的 DTS 重生成（`interrupts`/`interrupt-parent` 两属性按
 | `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519`（不变） |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd`（不变） |
 | `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f`（=v4） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,548 | `49c025ea71a5dd3d6f94b914a751d53411994a3dbe9d572df38a9f1fb1977e16` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,460 | `49c025ea71a5dd3d6f94b914a751d53411994a3dbe9d572df38a9f1fb1977e16` |
 | `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f`（=v4） |
 | `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,552 | `252613ff9ae9b545efe2455a09bce74afc46a5458983e27cbaa95ac44e725432` |
 | `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493`（不变） |
