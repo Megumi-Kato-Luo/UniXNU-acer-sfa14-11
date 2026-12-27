@@ -244,3 +244,90 @@ anywhere, the root 'interrupt-parent' also drops out of the ADT (expected kit be
 baseline). Repacked WITHOUT rebuilding the kernel: bundle v5 = esp-2026-12-27d — kernel unchanged
 86af8ff0…; ADT pair 252613ff…/49c025ea…; ADT 16640->16552 B; string diff vs v4 ADT removes exactly
 'interrupts' and 'interrupt-parent'.
+
+# ADDENDUM 4 (2026-12-28, v5 device round, new machine): root cause ② PROVEN on device — boot reaches stage 04 (`mac_policy_init`); new site = image4r missing `crypto-hash-method` (direct panic, no abort frame)
+
+Photo: evidence/raw/R2_V5_PLAIN_PANIC_2026-12-28.jpeg sha256
+`0e95e2eaf2651ff6b693b9ee7063f585b9700a677dd66b995920c3b906db41ea` (4096x3072; an earlier HEIC of the same
+screen was superseded and not archived). [plain] entry, bundle v5 (esp-2026-12-27d, kernel 86af8ff0...).
+Zoomed bands (x4 full-res crops) re-read host-side; every interpreted line string-audited against the
+booted 142,655,488 B image before interpretation.
+
+Transcription (host-checked; corrections vs first pass listed after):
+
+    (top of screen, oldest visible)
+    ...eImage4: magazine[cptrx1]: failed to read nonce slot data: 2
+    XNU PANIC
+    04 MAC policy init
+    panic: non-sensical crypto hash method:                 <- %s argument renders EMPTY
+    ...eImage4: magazine[clr]: failed to read nonce slot data: 2   (x3)
+    [16.609186]: OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+    [16.609188]: OSLog stream verification: 0
+    [16.609192]: Long logs support configured: size: 16384
+    [16.609678]: Log queues configured: slot count: 108, per-slot size: 32768, total size: 3538944
+    [16.609722]: Firehose configured: 16 chunks, 8 io pages
+    [16.609741]: {trap_telemetry} trap_telemetry_init
+    [16.609953]: BANK subsystem is initialized
+    [16.609972]: mig_table_max_displ = 90 mach_kobj_count = 381
+    ...
+    [16.611361]: Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+    [16.611391]: Initializing serial KDP
+     Boot version:
+     Boot Stage 2 version:
+    IONVRAM.cpp:start:1447 - ...
+    IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+    IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+    IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, ...
+    IONVRAMCHRPHandler.cpp:unserializeVariables:504 - _commonSize 0x800, _systemSize 0
+    IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+    vm: creating swapout thread
+    vm: creating swapfile creation thread
+    vm: creating swapfile GC thread
+    memory outside the space: 0 pages adopted, 0 refused
+    ...
+    Darwin Image4 Extension Version 7/0.0: Fri Oct 30 08:13:25 PDT 2026; root:AppleImage4-374-17888/AppleImage4/RELEASE_ARM64
+    calling mpo_policy_init for AppleImage4
+    Security policy loaded: AppleImage4 hooks (AppleImage4)
+    AppleImage4: no legacy blob present
+    AppleImage4: magazine[pdmg]: failed to read nonce slot data: 2     <- last saved log line
+
+First-pass OCR corrections (mandatory zoom+string audit caught them again):
+- "B4 MAC policy init" is **04 MAC policy init** (B/0 class trap; the stage label table lives in the image
+  next to "01 IOKit init": 01/02/03/yoga-early-usb-debug/04 MAC policy init/05 Static trust cache/06/07).
+- "[apfs]:disk0p2: magic/signature(): Failed to read nonce slot data: 2" is
+  "**AppleImage4: magazine[cptrx1|clr|pdmg]: failed to read nonce slot data: 2**" (template at file
+  5167547 `magazine[%s]: failed to read nonce slot data: %d`). No "[apfs]"/"disk0p" strings exist in the
+  booted image; the first pass confabulated a familiar APFS line.
+- Timestamps were [16.609...] not [0.097...]; "slot count: 108" not 100; "BNW subsystem" is "BANK subsystem".
+
+Boot milestone facts (device): the v4 site (IODTGetICellCounts NULL) is GONE; the whole PE_init_iokit
+window completed (label 01 passed, 02/03 passed, kext start() done) and XNU is now inside `bsd_init`'s
+kernel_bootstrap chain at label **04 MAC policy init** (`mac_policy_init`, startup.c after the kext
+bootstrap): OSLog/bank/telemetry/firehose init, serial KDP, IONVRAM (our CHRP nvram-proxy in ADT parses:
+bankSize 0x2000, commonPartition 0x30/0x600), vm threads, then the MAC policy loop reaches AppleImage4
+("calling mpo_policy_init for AppleImage4" / "Security policy loaded: AppleImage4 hooks"). A1 (kernel
+console + DarwinBoot handoff + boot past IOKit bootstrap) = FULLY ACHIEVED.
+
+Panic facts (host+device): direct `panic()`, NOT a data abort (consistent with no esr/far line: that row of
+the native-panic-live-esr patch only prints for exception-driven panics). Reason template lives in the
+in-image image4r code at file offset 5161886 (`panic: non-sensical crypto hash method: %s`), inside the
+same string neighborhood as `crypto-hash-method`, `sha1`, `sha2-384`, `panic: invalid secure boot state:
+%#x`, `panic: IOAESAccelerator`, and the nonce-magazine templates (AppleImage4 extension banner
+`@(#)PROGRAM:Image4 PROJECT:AppleImage4-374` at 5085996). The `%s` renders empty => the property was
+ABSENT, not wrong-valued. The nonce-magazine "failed to read nonce slot data: 2" lines are warnings
+(ENOENT: no prior nonce state in our volatile NVRAM proxy), same neighborhood, not the trigger.
+
+Mechanism (root cause ③, board-data level): image4r (linked inside the prelinked AppleImage4 MAC policy)
+initializes during/after its `mpo_policy_init` and requires the device-tree property
+`crypto-hash-method` ("sha2-384"/"sha1"); our ADT /chosen did not carry it -> panic. Kit precedent:
+the kit's own macOS boot fixtures always set it in /chosen (scripts/qemu-entry/make-dt.py
+`--crypto-hash-method sha2-384`; used by probe-darwinboot-xnu/probe-keybag-bypass/probe-native-legacy-display
+and ~8 more probe scripts) — baseline-carried [B] evidence for the fix; device verification pending v6.
+
+Fix (board): board.toml new `[adt.chosen.string] crypto-hash-method = "sha2-384"` (kit devicetree.generate
+typed-property path, lines 397-403). Repack WITHOUT rebuild: bundle v6 = esp-2026-12-28 — kernel unchanged
+86af8ff0 (both variants), EFI/blob/toml unchanged; ADT pair a24a3b3e.../a53b3d55... (16,552->16,600 and
+16,460->16,508 B; +48 B = the inserted property; strings confirm crypto-hash-method + sha2-384 present).
+Next-round expectation: boot past stage 04 to 05 Static trust cache/06 page-table finalize, toward
+bsd_init completion + mountroot (root-mount failure there remains expected pre-A2 given the unconfigured
+owner/trust-cache chain).

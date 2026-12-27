@@ -169,3 +169,11 @@
 - 观测：`Error: mtools: mtools: undefined method 'manifest_sha256' for an instance of BottleSpecification`（qemu 同型）；`which qemu-system-aarch64 mformat` 均不存在。brew 自身 API 与该 formula 元数据不兼容，安装没有走到下载步骤。
 - 结论边界：纯本机工具链故障，与 S2b 代码和固件无关；**本轮起不做主机侧运行时干跑**，实机 R1 即是第一次运行时验证（G1 先例：真机一轮的信息量最大）。代码侧缓解已做：全部逻辑层有主机单测（rbdesc/rbwin/adt/gpt/dbr/identify）、生产与测试两版 edk2 编译均通过、`identify` 宏两向语法检查全绿。
 - 重测条件：brew 修复（升级到修复该 API 的版本或 `brew update-report` 提示的迁移）后可补干跑；或改用另一台有 qemu 的机器。若不修，直接进入实机轮不影响推进。
+
+## 18. v5 panic 屏首轮转写虚构了 APFS 行（2026-12-28 第六十轮，主机字符串成员检查抓获）
+
+- 目标：转写 v5 [plain] 末屏（evidence/raw/R2_V5_PLAIN_PANIC_2026-12-28.jpeg `0e95e2ea…`）作为根因③判定数据。
+- 方法：第一遍小字号整屏转写 → 对每条拟引用行在**已启动镜像**（kernel.plain.macho 86af8ff0…，142,655,488 B）做 `grep -abo` 字符串成员检查；未命中者放大 4 倍重读（sips crop 全分辨率带）。
+- 观测：首轮把 nonce 告警行转写成 `[apfs]:disk0p2: magic/signature(): Failed to read nonce slot data: 2`——而镜像里 `[apfs]`、`disk0p`、`magic/signature` **均不存在**；真行为 `AppleImage4: magazine[clr|cptrx1|pdmg]: failed to read nonce slot data: 2`（模板 5167547）。同轮还错读 `B4→04`（stage 标签）、`0.097→16.609`（时间戳）、`100→108`（slot count）、`BNW→BANK`。全部在入档前被主机比对拦截。
+- 结论边界：这不是设备事实而是**转写负结果**；经验性熟悉词（APFS/disk0p2 是这条链路的"合理嫌疑人"）会主动污染小字 OCR，比 0↔8 类形近错更危险，因为它生成的行"看起来能自证因果"。
+- 重测：规则本身已固化（照片行级转写必过镜像成员检查+放大重读）；若未来屏幕文本来自**不在本镜像内**的组件（stage1/DarwinBoot 日志），成员检查要对该组件二进制做，不能只查 kernel。

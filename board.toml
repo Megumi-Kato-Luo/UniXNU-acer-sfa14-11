@@ -77,6 +77,14 @@ include_dirs = ["device:dts"]
 # 已核实（源码审查，基线沿用）：X1E 无 Apple CTRR，XNU 需要 TUNABLES 处的显式 32 位能力。
 kernel-ctrr-to-be-enabled = 0
 
+[adt.chosen.string]
+# 根因③修复（2026-12-28 v5 实机轮）：mac_policy_init 阶段 AppleImage4 作 MAC 策略加载后，
+# 镜像内 image4r 初始化缺该属性 → "panic: non-sensical crypto hash method:"（屏证 ADDENDUM 4）。
+# 取值与编码沿用 kit 自己的 macOS 引导 fixture（scripts/qemu-entry/make-dt.py --crypto-hash-method
+# sha2-384，写在 /chosen，probe-darwinboot-xnu/probe-keybag-bypass 等多脚本同值）= 基线沿用级；
+# 本板实机验证 = 本轮 v6 上盘待测。
+crypto-hash-method = "sha2-384"
+
 [adt.defaults.u32]
 # 未验证：本板能否注册 core sleep。基线 Yoga 无 core sleep 注册，先按 1 保留。
 sleep-disabled = 1
