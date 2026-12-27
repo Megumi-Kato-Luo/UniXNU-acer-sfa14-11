@@ -26,12 +26,24 @@ CONFIG_XNU_ARMVIRT_PLATFORM=n
 CONFIG_XNU_BOOT_PROGRESS=n
 # GPU 链为软目标，R2 之后再接（Adreno740/NativeMetal 未入 components，这里同步关）。
 CONFIG_XNU_NATIVE_ADRENO=n
-CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
+# display 暂关（2026-12-27，首轮真链接定案）：LEGACY_DISPLAY=1 时 kit 强制要求
+# build/native-legacy-display/libNativeLegacyDisplay.late.a（build-xnu-4k-baseline.sh:703-717），
+# 其 provider 是基线板专属脚本（evidence/baseline/repo/scripts/build-yoga-display.py），本板未移植。
+# R2b 任务=移植等价 display 归档脚本后翻回 y（屏幕仍是板上唯一证据通道，此项勿忘）。
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
 # 本板 R2 根 = RamBlock，走 **AES 闭包分支**（2026-12-27 实跑定案）：
 # SOURCE_STORAGE=n 时 build-xnu-4k-baseline.sh:755-784 直接 force_load 我们的
 # build/ram-block/libRamBlock.a（provider = scripts/build-s2b-staging.py，全板控）。
 # 分支前置条件：XNU_NATIVE_AES=1 + CRYPTO_BOOTSTRAP=prelinked + SOURCE_CORECRYPTO14=1。
-# 风险注记：基线在 27.3 实测"prelinked 会丢 OSKext 用的 prng_random"改走 source 模式，
+# 风险注记（已定位并补偿，2026-12-27 首轮链接）：prelinked 模式存在 kit 自述的
+# define 不对称——arch 补丁 native-security-init.patch 在 OSKext.cpp 里以
+# XNU_SOURCE_CORECRYPTO14 守卫 source_corecrypto14_original/_start_once 调用（全局 +D，
+# baseline.sh:626），而 prng_random.o 在 prelinked 下 -U 该 define（:193-196），树内无人定义
+# → OSKext 引用悬空。kit 设备记录 vermeer-qusno1 同判并因此退回 source 模式；本板因
+# NativeAES 闭包必须 prelinked（:201），故在 stage1-stubs 里以"original()=NULL →
+# OSKext 走真 startfunc"的 glue 补偿（语义=原始 corecrypto 经真 OSKext 启动，正是
+# prelinked 注释要求）。若 R2 实测 prng/加密早期路径异常，回退方案=source 模式+自写
+# source-storage provider（A/B 预案）。
 # 但 source-storage 闭包绑 Sheng 仓 package（本板无该依赖）。R2 实机若现 prng 症状再 A/B。
 CONFIG_XNU_SOURCE_STORAGE=n
 CONFIG_XNU_NATIVE_AES=y

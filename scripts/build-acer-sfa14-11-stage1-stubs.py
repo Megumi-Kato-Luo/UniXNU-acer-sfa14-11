@@ -7,7 +7,16 @@ must match CONFIG_XNU_EXTRA_LD_ARCHIVES force_load in
 configs/acer_sfa14_11_macos_defconfig:
   {tree}/build/acer_sfa14_11_stage1_stubs/libAcerSfa1411Stage1Stubs.a
 
-Symbol set derived from the FIRST real build pass 2026-12-27 (not guessed):
+Symbol set v2 - grown from the FIRST real kernel link (bootstrap pass,
+2026-12-27, kernel-bootstrap.log "Undefined symbols for architecture
+arm64e.kernel", 14 entries). Every entry names its referencing object and
+provider decision; nothing is guessed. Two of the fourteen,
+native_legacy_display_probe/_late_probe, are NOT stubbed here: they belong to
+the GopFramebuffer provider archive we have not ported yet, so the defconfig
+flips CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n for the smoke (R2b task: fork the
+baseline display script and flip back). arm64_platform_sleep_hook and
+native_exit_trace stay as in v1.
+
   * arm64_platform_sleep_hook  - referenced by drivers/ArmCpu/ArmCpu.cpp:72
     (weak_import; assigned when boot-arg sleep=1 at ArmCpu.cpp:730-732).
     Stage 1 provides the global slot; sleep is disabled anyway
@@ -15,9 +24,34 @@ Symbol set derived from the FIRST real build pass 2026-12-27 (not guessed):
   * native_exit_trace          - referenced from bsd/kern/kern_exit.c after
     the os-profile patch macos-droidvm-k27-parity.patch applies in our chain
     (verified present in the prepared xnu worktree).
-
-Both symbols are the exact set the current series requires; anything that
-surfaces at the final kernel link gets added here with provenance.
+  * yoga_bootlog_putc/_ready/_panic, yoga_cdc_start/_active/_panic -
+    referenced from osfmk/kern/debug.c:1254+ (panic paths), osfmk/kern/
+    startup.c:204/875 and osfmk/console/serial_console.c:263 after our
+    device patches yoga-boot-diagnostics.patch/yoga-early-boot-log.patch.
+    The baseline provider is its package/yoga-cdc USB CDC-ACM console
+    (dwc3), which this board does not have until S2a; no-op/false keeps the
+    panic path on its original console route.
+  * native_owner_root_accepted (int), native_owner_root_mount_device (dev_t)
+    - data symbols referenced from bsd/vfs/vfs_syscalls.c:5445-5446
+    (openat_dprotected_np); the kern_exec.c definitions sit under the
+    XNU_OWNER_DATA_MOUNT gate which is off on this board, and the baseline
+    ships them inside its ShengSourceStorage archive. 0/NODEV means "owner
+    root not accepted", which is exactly the closed path.
+  * native_gpu_addon_stage (int) - data symbol referenced from security/
+    mac_vfs.c:97 under XNU_TARGET_OS_OSX; the kern_exec.c:8510 definition is
+    compiled out with the owner gates (verified by nm on kern_exec.o). 0 =
+    no GPU addon staged; gpu-bundle vnodes stay denied (GPU is deferred).
+  * source_corecrypto14_original/_start_once - glue for a documented kit
+    asymmetry in prelinked crypto mode: the arch patch native-security-init.
+    patch guards the OSKext.cpp call with XNU_SOURCE_CORECRYPTO14 (defined
+    globally, build-xnu-4k-baseline.sh:626) while prng_random.o is compiled
+    with -U of that define in prelinked mode (:193-196), so no object in the
+    tree defines them. The kit's own vermeer-qusno1 device record states the
+    same finding and that board fell back to source mode; we cannot (the
+    NativeAES closure branch requires prelinked), so we provide the no-op
+    answer: original() returns NULL, OSKext.cpp:8517 never matches, and the
+    original corecrypto component initializes through the real startfunc -
+    which is precisely what the "prelinked" comment demands.
 """
 import json
 import subprocess
@@ -30,6 +64,9 @@ RECIPE = ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/I
 OUT = ROOT / 'build/acer_sfa14_11_stage1_stubs'
 
 STUB_SOURCE = """#include <stdint.h>
+#include <sys/types.h>
+#include <mach/kern_return.h>
+#include <mach/kmod.h>
 
 extern "C" {
 
@@ -43,6 +80,56 @@ void native_exit_trace(int pid, const char *name, int status) {
     (void)pid;
     (void)name;
     (void)status;
+}
+
+/* yoga-boot-diagnostics.patch / yoga-early-boot-log.patch console hooks.
+   Baseline provider is the USB CDC-ACM debug console (package/yoga-cdc,
+   dwc3-based), absent on this board until S2a. Answer "no CDC console":
+   panic paths keep the stock console route (osfmk/kern/debug.c:1254-1292,
+   osfmk/kern/startup.c:204-225/875, osfmk/console/serial_console.c:263). */
+void yoga_bootlog_putc(char c) {
+    (void)c;
+}
+bool yoga_bootlog_ready(void) {
+    return false;
+}
+bool yoga_bootlog_panic(void) {
+    return false;
+}
+void yoga_cdc_start(void) {
+}
+bool yoga_cdc_active(void) {
+    return false;
+}
+bool yoga_cdc_panic(void) {
+    return false;
+}
+
+/* Owner-root data slots referenced by bsd/vfs/vfs_syscalls.c:5445-5446
+   (openat_dprotected_np). OWNER_* family is off on this board, so the
+   kern_exec.c definitions are compiled out; 0 / NODEV keeps the owner
+   dprotected path closed. */
+volatile int native_owner_root_accepted = 0;
+volatile dev_t native_owner_root_mount_device = 0; /* NODEV */
+
+/* GPU addon staging counter referenced by security/mac_vfs.c:97
+   (XNU_TARGET_OS_OSX); the kern_exec.c:8510 definition is owner-gated
+   off (verified with nm). 0 = no addon staged, bundle vnodes stay denied. */
+volatile int native_gpu_addon_stage = 0;
+
+/* Prelinked-crypto glue for the kit define asymmetry (see module docstring):
+   OSKext.cpp keeps the XNU_SOURCE_CORECRYPTO14 call block while
+   prng_random.o is compiled with -U in prelinked mode, so nothing in the
+   tree defines these. Returning NULL makes OSKext.cpp:8517 fall through to
+   the real startfunc - the original corecrypto component initializes
+   through genuine OSKext startup, as prelinked mode requires. */
+kmod_info_t *source_corecrypto14_original(void) {
+    return 0;
+}
+kern_return_t source_corecrypto14_start_once(kmod_info_t *module, void *data) {
+    (void)module;
+    (void)data;
+    return KERN_FAILURE; /* unreachable while original() is NULL */
 }
 
 }
