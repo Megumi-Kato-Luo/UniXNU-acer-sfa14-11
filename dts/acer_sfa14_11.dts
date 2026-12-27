@@ -86,6 +86,7 @@
 // 输入（I2C-HID）。基线 DTS 无任何 I2C 或 HID 节点（见 docs/NEGATIVE_RESULTS.md 第 9 条），
 // 以下取值全部来自 mainline acer 文件（[S]，派生自 T14s DTSI）。与历史"都在 i2c-1"冲突，
 // 与 Windows 侧 _UID 枚举（无 UID 0 的总线设备）不吻合。实机前只能作为参考值。
+/* ---- not buildable / not needed for the R2 minimal tree (kept as annotated reference) ----
 qup_i2c0: i2c@b80000 {
 	// [S] mainline hamoa.dtsi：QUPV3 Wrap0 SE0，qcom,geni-i2c
 	compatible = "qcom,geni-i2c";
@@ -148,3 +149,4 @@ qup_i2c0: i2c@b80000 {
 // 不能照抄。详见 docs/NVME_PCIE_PLAN.md 与 docs/NEGATIVE_RESULTS.md 第 13、14 条。
 // 本节在 PCIe 组件存在前保持注释形态：基线独立最小树没有 gcc / tcsr / rpmhpd 节点，
 // 直接写引用会让本文件不可编译。
+*/

@@ -154,6 +154,8 @@ packed_data_ramdisk = true
 owned_memory_size = "0x180000000"
 owned_memory_excluded_ranges = 64
 owned_memory_outside_ranges = 64
+# 基线同款：darwinboot-loader-inputs 64B 空记录，DarwinBoot 填载荷/initrd 位置，
+# 内核报 kern.boot_payload_memory（源码审查 devicetree.py:363-367）。
 loader_inputs = true
 
 [payload.runtime]

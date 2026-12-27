@@ -1,0 +1,22 @@
+## @file
+#  Same compiler-intrinsics shim as IntrinsicsLib.inf, exposed under the edk2
+#  NULL library class so board DSCs can link it into KIT-owned modules
+#  (UniXNU.efi / DarwinBoot.efi) whose INFs do not reference
+#  CompilerIntrinsicsLib and must stay untouched. GCC 13 emits bare memcpy
+#  into its objects; upstream edk2 dropped ArmPkg/CompilerIntrinsicsLib.
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = S2bIntrinsicsLibNull
+  FILE_GUID                      = 6b2f4b39-6d2e-4f2a-9a4e-2f5c0b2b0005
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = NULL
+
+[Packages]
+  MdePkg/MdePkg.dec
+  S2bProto.dec
+
+[Sources]
+  IntrinsicsLib.c
