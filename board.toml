@@ -115,10 +115,12 @@ size_mib = 200
 loader = "payload"
 title = "UniXNU macOS 27.3 (Acer Swift Go Pro AI SFA14-11)"
 # R2 最小 boot-args 集（基线中与 USB-CDC/GPU/进度桩绑定的项一律不带）。
-# timebase-hz 判定依据（2026-12-27）：本板 GTDT 的 CntFreqBase=0xFFFFFFFF（固件未指定，
-# 以 CNTFRQ_EL0 复位值为准，见 evidence/acpi/GTDT.bin 与 docs/ACPI_TABLES.md §4）；
-# 基线在同 SoC（X1E-78-100）实机跑 24000000。待 round-35+ 的 S2bStage cntfrq_el0 打印
-# 给出本板直接证据后复核，不一致就改。
+# timebase-hz 判定（2026-12-27，F1 闭环）：本板实机 S2bStage round-35 打印
+# cntfrq_el0=19200000 Hz（evidence/raw/S2B_R35_CNTFRQ_DIRECT_2026-12-27.jpg）——
+# 与 GTDT CntFreqBase=0xFFFFFFFF（固件未指定）+ mainline 19.2 MHz 一致：
+# **硬件时基=19.2 MHz 实机坐实**。boot-args 仍传 24000000+timebase-user=1：
+# 这是基线在同 SoC（X1E-78-100）实测的性能覆盖项（launchd→WindowServer 143 s→24 s，
+# 基线设备记录级证据），不是硬件值；两值关系=F1 定案。A/B 复核属 R3+ 实验。
 kernel_args = [
   "-v",
   "serial=0",

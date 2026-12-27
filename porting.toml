@@ -308,8 +308,8 @@ status = "host-verified"
 components = ["RamBlock"]
 paths = ["board/edk2/**", "s2b_proto/**", "tools/gen-s2b-manifest.py"]
 inputs = ["G1 UEFI Shell memmap/devtree export (run4, 2026-12-25)", "RamBlock component review (847e7207)", "S2b staging rounds (R1-A/R1-B, 2026-12-27)"]
-configuration = ["Staging buffers allocated as EfiRuntimeServicesData (survive ExitBootServices); ADT /chosen/memory-map slots are 16-byte (phys,len) pairs placed at pack time and patched in place at boot (adt_slots.py + s2b_proto/adt.c, offset-pinned against each other)."]
-procedure = ["Loader prints runtime blob phys/pages; kernel side will map via device tree memory-map property and re-hash (D4 acceptance inside one boot)."]
+configuration = ["Staging buffers allocated as EfiRuntimeServicesData (survive ExitBootServices); ADT /chosen/memory-map slots are 16-byte (phys,len) pairs placed at pack time and patched in place at boot (adt_slots.py + s2b_proto/adt.c, offset-pinned against each other). The D4 acceptance needs no kernel-side hashing: the NativeRamBlock seed identity is a COPY of the loader-provided seed hash (drivers/RamBlock/NativeRamBlock.cpp:446, verified 2026-12-27), so the in-boot closure compares two printouts of the same 32 bytes."]
+procedure = ["Loader prints runtime blob phys/pages and the seed_identity; kernel side maps the window via the memory-map property and exposes native_ram_block_seed_sha256 for the in-boot two-side identity comparison (R2)."]
 findings = [
   "UEFI memmap (single round, run4 2026-12-25): a 30 GiB contiguous free block and only ~445 MiB free below 4 GiB - allocation strategy for staging must not assume low memory.",
   "R1 rounds put the runtime blob at phys 0x2100000 (33 MiB mark, 7217 pages) and the channel-B window at 0xc2d3c000 - both below 4 GiB in practice; IoAlign=0x8 measured on the whole-disk handle.",

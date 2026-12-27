@@ -62,6 +62,9 @@ PCIe 接管层的第一次 config 读应走 MCFG 的 ECAM 基址，而不是照�
 ## 4. GTDT / SPCR / DBG2 / PPTT / SDEV / TPM2
 
 - GTDT：4 个通用定时器帧（GSIV `0x1a/0x1b/0x1d/0x1e`，flags 4）；watchdog 帧全零（固件未配通用看门狗）。
+  CntFreqBase=`0xFFFFFFFF`（未指定）。**实机判定（2026-12-27，S2bStage round-35 直导）：CNTFRQ_EL0 = 19,200,000 Hz**
+  （`evidence/raw/S2B_R35_CNTFRQ_DIRECT_2026-12-27.jpg`，sha256 ba48ca30ebd8e5dffbcec9fccddea9a9525ce163d8cadddcb75f3314871cf8a4）。
+  本板硬件时基=19.2 MHz 坐实；boot-arg `timebase-hz=24000000` 是基线同 SoC 的实测性能覆盖，二者关系见 F1 定案。
 - SPCR：控制台描述存在；具体 GAS 留到控制台工作再解。
 - DBG2：7 个调试设备，第一个命名 `\_SB.UARD`（UART）——后续 kernel 日志通道候选。
 - PPTT（rev 1）：结构上可辨 3 个 cluster 级节点 + 12 个处理器节点（含 cache 引用），与 12 核 3 簇一致；
