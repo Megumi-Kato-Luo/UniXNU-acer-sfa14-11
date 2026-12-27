@@ -8,11 +8,20 @@
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
-| `esp/EFI/BOOT/BOOTAA64.EFI`（UniXNU 菜单） | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519` |
+| `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519` |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho`（**完整 prelink** MH_FILESET） | 142,655,488 | `29fae5121de6afffd97e78905940f24003558d9ba72f6fdd958642ac9f5ed752` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,640 | `1aa8ccdf49d7bbb805902524679fa657f6fdd02b4d4163428355d2260fd122eb` |
-| `esp/EFI/UniXNU/unixnu.toml` | 613 | `120bbba06f887bc568bbaebe4cb7e687be23b60d73b5fa11ec6a3345bf49b139` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `29fae5121de6afffd97e78905940f24003558d9ba72f6fdd958642ac9f5ed752` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,548 | `bac0cb03d7470bce7afe87bbc0a07c0567b320e7d7b8797178567745d8e05957` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `29fae5121de6afffd97e78905940f24003558d9ba72f6fdd958642ac9f5ed752` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,640 | `20b85dd772dea1bc5ab94649a369df5fecba1e7579ef8dfadcf26b12ede15b18` |
+| `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493` |
+| `esp/EFI/UniXNU/unixnu.toml` | 1,106 | `14c490e5b73ce86b60c801e5066ea0b842a31b4caf775f0c5a09f4d484b386ca` |
+
+种子 blob（本板 2026-12-27 round-35 同 boot 回传）：`/…/staged.dbr` 29,556,912 B，
+主机 `probe validate` OK（logical=33,554,432）、`probe identity` =
+`7028d78a01fcd65ac4b7d22e18313136be67d2d2914ef3e7f7565ed6e9dd43ab`，
+与屏幕 `seed_identity/stream_hash1/stream_hash2` 三行逐字符一致（照片曾把 `7565`
+误读为 `7505`，以主机计算+复读照片为准）。blob 文件自身 sha256=`7faf0a89…12493`。
 
 打包命令（改动任何输入后重跑，manifest 自动重验）：
 
@@ -54,10 +63,12 @@ native-only（`…/kernel.macho` 早先备份的 24.7 MB 版，sha `5b470c3a…`
 
 ## 3. 本轮验收（R2 bring-up 最小闭环）
 
-- A1：屏幕出现内核文本（DarwinBoot→XNU 交接 + 控制台通路成立）。
-- A2（带 `seed` 条目时）：内核打印 `native_ram_block_seed_sha256`（或等价 NativeRamBlock
-  身份行）——与同一 boot 里 S2b 阶段/主机对同一 `staged.dbr` 算出的 seed
-  （R1-A 已钉：`efbcfc9c…1a5b` 世代）逐字符一致 ⇒ D4 的"两侧同 boot 闭环"完成。
+- A1：屏幕出现内核文本（DarwinBoot→XNU 交接 + 控制台通路成立）。默认条目 `xnu [plain]`
+  不带 initrd、ADT 无 PackedRAMDisk 槽——把"存储驱动是否惹祸"从内核启动里隔离出来。
+- A2（选 `seed` 条目时）：内核打印 `native_ram_block_seed_sha256`（或等价 NativeRamBlock
+  身份行）——与主机对捆绑内 `scratch-data.img` 算出的
+  `7028d78a…9dd43ab`（本 bundle 同世代，见 §0）逐字符一致 ⇒ D4 的"两侧同 boot 闭环"完成。
+  注意跨 boot 规则：换任何一轮开机都必须连同新写的 staged.dbr 重新打包，旧 blob 哈希不可复用。
 - 若卡在 A1 之前（无内核文本）：先回退 native-only 变体重跑（替换 `kernel.macho` 即可，
   ADT 不变）；仍黑屏则用 `S2BSTAGE.EFI` 链回 S2b 轮并拍照记录最后状态。
 

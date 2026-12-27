@@ -81,41 +81,54 @@ def main():
     sys.path.insert(0, str(kit / 'scripts'))
     from unixnu import devicetree  # noqa: E402
 
-    # data=True: one 16B zero /chosen/memory-map PackedRAMDisk slot (the kit's
-    # own pairing rule; DarwinBoot fills it from the entry's loaded initrd).
-    adt0 = out / 'kernel.gen.adt'
-    blob = devicetree.generate(dtb, board, unique_chip_id=str(adt_opts.get('unique_chip_id', '')), data=True)
-    adt0.write_bytes(blob)
+    slots = str(DEVICE / 'tools/s2b_pack/adt_slots.py')
 
-    adt_final = out / 'kernel.macho.adt'
-    subprocess.run([sys.executable, str(DEVICE / 'tools/s2b_pack/adt_slots.py'), 'place',
-                    str(adt0), str(adt_final), '--no-trustcache', '--no-packedramdisk'], check=True)
-    subprocess.run([sys.executable, str(DEVICE / 'tools/s2b_pack/adt_slots.py'), 'check',
-                    str(adt_final), '--no-trustcache'], check=True)
+    # Two ADTs, one per entry (DarwinBoot pairs a zero PackedRAMDisk slot with
+    # the entry's Ramdisk input, so the plain entry must carry an ADT WITHOUT
+    # that slot). Both carry our RamBlockWindows zero slot (channel-B property;
+    # nothing validates it at boot while the adapter stays un-instantiated).
+    def build_adt(dest: Path, packed: bool) -> None:
+        blob = devicetree.generate(
+            dtb, board, unique_chip_id=str(adt_opts.get('unique_chip_id', '')), data=packed)
+        gen = out / (dest.stem + '.gen.adt')
+        gen.write_bytes(blob)
+        place_args = [sys.executable, slots, 'place', str(gen), str(dest)]
+        if not packed:
+            place_args += ['--no-packedramdisk']
+        place_args += ['--no-trustcache']
+        subprocess.run(place_args, check=True)
+        check_args = [sys.executable, slots, 'check', str(dest)]
+        if not packed:
+            check_args += ['--no-packedramdisk']
+        check_args += ['--no-trustcache']
+        subprocess.run(check_args, check=True)
+
+    build_adt(out / 'kernel.plain.macho.adt', packed=False)
+    build_adt(out / 'kernel.macho.adt', packed=True)
 
     shutil.copy2(args.unixnu_efi, esp / 'EFI/BOOT/BOOTAA64.EFI')
     shutil.copy2(args.darwinboot_efi, payloads / 'DarwinBoot.efi')
+    shutil.copy2(args.kernel, payloads / 'kernel.plain.macho')
+    shutil.copy2(out / 'kernel.plain.macho.adt', payloads / 'kernel.plain.macho.adt')
     shutil.copy2(args.kernel, payloads / 'kernel.macho')
-    shutil.copy2(adt_final, payloads / 'kernel.macho.adt')
-    entry_extra = ''
+    shutil.copy2(out / 'kernel.macho.adt', payloads / 'kernel.macho.adt')
     if args.initrd is not None:
         shutil.copy2(args.initrd, payloads / 'scratch-data.img')
-        entry_extra = 'initrd = "Payloads/scratch-data.img"\n'
 
     kernel_args = ' '.join(str(x) for x in board.get('payload', {}).get('kernel_args', []))
     title = board.get('payload', {}).get('title', 'UniXNU macOS 27.3 (Acer Swift Go Pro AI SFA14-11)')
+    # Default entry: plain bring-up (no initrd, ADT without the packed slot) -
+    # isolates kernel/console faults from the storage driver. With --initrd a
+    # second entry boots the same image WITH the channel-A seed window (A2).
     entries = [
         '[[entry]]\n'
         'id = "xnu"\n'
-        f'title = {json.dumps(title)}\n'
+        f'title = {json.dumps(title + " [plain]")}\n'
         'type = "xnu"\n'
-        'path = "Payloads/kernel.macho"\n'
-        + entry_extra +
+        'path = "Payloads/kernel.plain.macho"\n'
         f'args = {json.dumps(kernel_args)}\n'
     ]
     if args.initrd is not None:
-        # Keep the plain no-initrd bring-up entry first (default), then the
-        # channel-A seed closure entry (same kernel, initrd = packed DBRDISK1).
         entries.append(
             '[[entry]]\n'
             'id = "seed"\n'
