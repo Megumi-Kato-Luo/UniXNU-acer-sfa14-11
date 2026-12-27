@@ -1,21 +1,22 @@
 # R2 内核上板轮（bring-up）操作规程
 
 状态级别：bundle v2 已实机首跑（菜单→DarwinBoot→内核文本→`PE_init_iokit` 窗口内 panic，
-见 `evidence/build/r2-plain-panic-analysis-2026-12-27.md`）；本节工件为 **v3**——在 v2 基础上
-加入 `native-panic-live-esr` 补丁（panic 首两行打印硬件现场 ESR/FAR/SP/SPSR），主机产出并自校验。
-证据规则沿用全局约定：照片→回传→哈希入 `evidence/raw/`；两侧哈希必须**同 boot 闭环**
-（固件每次 boot 重写 ESP 上的 `PersistentInfo.bin`，跨 boot 内容哈希必变）。
+见 `evidence/build/r2-plain-panic-analysis-2026-12-27.md`）；v3 加入 `native-panic-live-esr`
+补丁（panic 首两行打印硬件现场 ESR/FAR/SP/SPSR），实跑解码后**根因锁定=SoftwareAES 钉死绑定悬空**
+（ADDENDUM 1/2）。本节工件为 **v4**=绑定修复轮：本仓绑定器从 profile 钉死原始 kc derive 全部
+22 个 IOAESAccelerator 绑定（主机验证：旧钉死值 0 残留、11/11 所需符号在新镜像 symtab 命中、
+`__TEXT_EXEC` 碎片与原始 kc 逐字节一致、镜像大小与 v3 相同）。
 
-## 0. 工件（主机已产出并验证；v3 目录 `out/acer-sfa14-11/esp-2026-12-27b/`）
+## 0. 工件（主机已产出并验证；v4 目录 `out/acer-sfa14-11/esp-2026-12-27c/`）
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
 | `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519`（不变） |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd`（不变） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `0052d3ecc81eb3ef36fe18ba28c3b8fd979afcbd610aac73480596d39dc0747f` |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,548 | `ad30dd4cfe5ca5fa73952629439420ba88d88f5b33faa5e1df52bd4bd8e75f26` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `0052d3ecc81eb3ef36fe18ba28c3b8fd979afcbd610aac73480596d39dc0747f` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,640 | `7b2775a7feb27a34004e8888f81f19da77480a2acf84c7fe1f62b32dfa0e3af4` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,548 | `2a6fe43e0eb92024ecdcb21ca8cc6ec09e86f43761f4ba9566d453e2f647cf98` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `86af8ff0378f8bbf672073334b12629e76f115be03ebbde6ad31a408413c448f` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,640 | `7050eb420d4b028fd8192125be508e39e949b2db6dc9f223028cdc0fb577e2d2` |
 | `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493`（不变） |
 | `esp/EFI/UniXNU/unixnu.toml` | 1,106 | `14c490e5b73ce86b60c801e5066ea0b842a31b4caf775f0c5a09f4d484b386ca`（不变） |
 
@@ -31,7 +32,7 @@
 python3 scripts/build-acer-sfa14-11-esp.py \
   --kit-root <…>/UniXNU \
   --kernel <…>/UniXNU/out/acer-sfa14-11/macos-27.3-26C5035r/acer_sfa14_11_macos/kernel/kernel.macho \
-  --output-dir <…>/UniXNU/out/acer-sfa14-11/esp-2026-12-27 \
+  --output-dir <…>/UniXNU/out/acer-sfa14-11/esp-2026-12-27c \
   --dtc <…>/WorkBuddy/tools-bin/dtc
 # 种子闭环变体再带： --initrd <回传目录>/staged.dbr
 ```
@@ -87,7 +88,11 @@ native-only（`…/kernel.macho` 早先备份的 24.7 MB 版，sha `5b470c3a…`
   DarwinBoot 配对规则允许零槽存在（源码审查级，round 18）。
 - 时间基 `timebase-hz=24000000`：F1 已闭环（round-35 实机打印 `cntfrq_el0=19200000`，
   见 `evidence/raw/S2B_R35_CNTFRQ_DIRECT_2026-12-27.jpg` 与 docs/ACPI_TABLES.md §4）。
-- v2 首跑事实（v3 解释预案据此更新）：内核文本可达（A1 语义部分达成）；panic 发生在
-  `PE_init_iokit`（boot stage `01 IOKit init`）= 预链接根 kext 引导窗口内，异常帧本身
-  已损坏（saved-state 指针落在文本区、pc 落在 `bl`  veneer 上），寄存器 dump 在 x19 行
-  后中断——v3 的 live-ESR 补丁就是为把这类现场的硬件行前移到必然上屏的首两行。
+- v2/v3 实跑事实（修正版，详见 evidence ADDENDUM 1/2）：内核文本可达（A1 语义部分达成）；
+  两轮 panic 在**同一站点**=`PE_init_iokit`（boot stage `01 IOKit init`）内
+  `OSMetaClass::postModLoad+0x350` 的 meta 链表 walk；v3 live-ESR 行给出
+  `ESR=0x96000006`（层级2权限异常）、`far=钉死 gMetaClass+0x10`、帧完全有效
+  （v2 曾误判"帧损坏"，为续行 OCR 幻影，已按否定结果入档）。根因=kit 回退绑定件
+  钉死他布局绝对地址。**v4=绑定修复轮**：跨过该站点是预期；若再 panic，第 2 行
+  esr/far/sp/spsr 仍必拍（判别力已被 v3 证明）。若走到 mountroot 才失败=A1/A2 之后
+  预期内（见本节第一条）。

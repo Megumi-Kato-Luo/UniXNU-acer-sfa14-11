@@ -99,3 +99,88 @@ Transcription corrections (host string audits against the exact 142,655,488 B im
    threaded_starts section, OSMetaClass site./vtable init of the 80 original bundles
    (dby-w09's duplicate-OSMetaClass mod_init lesson is the nearest kit precedent),
    AMFI/credential early hooks (its kmod start is the last observed success).
+
+---
+
+# ADDENDUM (same day, v3 device round): instrumented abort line landed — frame is VALID, root cause localized
+
+Photos: evidence/raw/R2_V3_P1_2026-12-27.jpg `74f4ecf5…`, R2_V3_P2 `8ac78053…`,
+R2_V3_PANIC `71f598ad…` (all sha256 in repo). Same [plain] entry, bundle v3 (kernel 0052d3ec…).
+
+Transcription (zoomed crops, host cross-checked against image bytes):
+
+    Kernel data abort. at pc 0xfffffff00c18c1c8, lr 0x64c8003300c18c190 (saved state: 0xfffffff5d1c1ca10)
+      esr 0x0000000096000006 far 0xfffffff006ae52e0 sp 0xfffffff5d1c1c6b0 spsr 0x000000000204013c4
+      x0..x15 dump (continues to x19; flush block below as before)
+
+Decode (host):
+- ESR 0x96000006: EC=0x25 data abort same EL; IL=1; DFSC=0b000110 = **level 2 permission fault**.
+- pc = `__ZN11OSMetaClass11postModLoadEPv + 0x350`; bytes at pc: `0xf9400b9c` =
+  `ldr x28, [x28, #0x10]` in a `cbnz` walk loop (OSMetaClass registry walk reading `next`).
+- far = 0xfffffff006ae52e0 = **pinned** `IOAESAccelerator::gMetaClass (A-symbol, 0xfffffff006ae52d0) + 0x10`.
+  That A symbol is emitted by scripts/data/native-aes-original-bindings.S
+  (`.set …gMetaClassE, 0xfffffff006ae52d0` — an address in the ORIGINAL Apple kernelcache layout).
+  The REAL gMetaClass in our fileset is at 0xfffffff00cc205c0 (type S, __DATA).
+- sp 0xfffffff5d1c1c6b0 with savedstate = sp+0x360: a real stack — **the frame is NOT corrupt**.
+  The v2-round "corrupt frame / wild jump" reading was an OCR artifact of the continuation line
+  (negative result updated). v2 and v3 are the SAME site (layout shifted +0x80000 by the patch).
+- The pinned value appears 3x in the merged image (file 0x278c18/0x2df360 inside the com.apple.kernel
+  extent, 0x142ece8 inside __DATA_CONST as {func,flags} pairs — kmod/meta table entries).
+
+Mechanism (host+device, hypothesis→strong): our SoftwareAES bindings archive (kit fallback path,
+"recorded original-kernelcache addresses") injects ORIGINAL Apple-kernelcache absolute addresses
+into our source-linked image; during PE_init_iokit root-kext bootstrap, OSMetaClass::postModLoad
+walks a meta node whose link points at the pinned 0x6ae52d0 — below our fileset's image floor
+(all 10 outer segments obey vm = fileoff + 0x7004000; only ONE symbol in the whole file lives below
+that floor — exactly this pinned A symbol) — reading its `next` faults (level-2 permission).
+
+Corollary for the kit (upstream report candidate): `native-aes-original-bindings.S` is only sound
+when the ORIGINAL kernelcache itself is what boots; in a source-merged MH_FILESET the emitter
+relocates IOCryptoAcceleratorFamily data (0xcc205c0), so recorded original addresses dangle.
+
+Discriminators queued:
+1. native-only + bindings (bundle v4, building) — does the same far appear outside the fileset path.
+2. full-prelink WITHOUT the SoftwareAES bindings/component (NATIVE_AES=n variant) — expected to pass
+   the postModLoad walk if the pinned addresses were the trigger (IOCryptoAcceleratorFamily original
+   stub stays in the profile roots, self-consistent).
+
+# ADDENDUM 2 (same day): binding fix — original-kc symtab decoded, fragments proven identical, board binder adopted
+
+Discriminator 2 (full-prelink with NATIVE_AES=n) — **negative result, blocked by the kit gate**:
+- goal: run the same fileset without the SoftwareAES archive and see whether the postModLoad walk passes.
+- method: CONFIG_XNU_NATIVE_AES=n (first rejected by kernel.py components/archives consistency;
+  after removing the component, rejected by build-xnu-4k-baseline.sh:223-226).
+- observation: baseline.sh forces `XNU_NATIVE_AES=1` whenever RamBlock is selected and storage is
+  not source-mode ("qualified original storage/AES prelink closure"); the discriminator cannot run
+  as configured. A native-only (`--skip-prelink`) image WAS built (7b51b1eb…, kept as the
+  un-prelinked comparison artifact) but it carries no fileset, so it cannot test this site.
+- boundary: gate is about the storage/AES prelink closure, not about this board specifically.
+- retest: only meaningful if RamBlock is dropped or the gate is bypassed upstream.
+
+Root-cause fix data (host, scripts/analyze-aes-fileset-symbols.py):
+- The profile-pinned original kernelcache (out/ipsw/26C5035r/kernelcache.decompressed, sha256
+  d1003b51… = the [kernel.prelink] kernelcache_sha256 pin) carries, in its AES fileset-entry
+  LC_SYMTAB (524 nlist, inside the shared __LINKEDIT), defined addresses for **all** 22 symbols
+  the kit's recorded bindings pin — including the 11 that NativeAES.o actually references
+  (gMetaClass 0xfffffe000cc205c0; C2 0xfffffe000a9d4024; D2 0xfffffe000a9d4094; _queueLocked
+  0xfffffe000a9d53f8; _startCommand 0xfffffe000a9d55dc; _completeAES 0xfffffe000a9d56b8;
+  performAESQuantum 0xfffffe000a9d5390; completeAESQuantum 0xfffffe000a9d5294;
+  performImmediateAES 0xfffffe000a9d53bc; disableHardwareKey 0xfffffe000a9d53cc;
+  createSpecialKeys 0xfffffe000a9d590c).
+- Fragment comparison (scripts/compare-aes-fragments.py, original kc vs bundle v3 image 0052d3ec…):
+  the AES **__TEXT_EXEC fragment is byte-identical** (fo 0x39cffd0, fsz 0x3df4, in both files) —
+  IOCryptoAcceleratorFamily enters our fileset as the unmodified Apple binary; __DATA and
+  __DATA_CONST contents differ (fixup-bearing), but their SYMBOL ADDRESSES hold: uniform fragment
+  vm delta = **0x1f000000000** (orig base 0xfffffe0007004000 → ours 0xfffffff007004000), and
+  orig gMetaClass + delta = 0xfffffff00cc205c0 = the independently host-found S symbol. The
+  earlier working note "delta 0x11000000000" was an arithmetic slip; no repo text carried it.
+- Adopted fix: device binder scripts/build-acer-sfa14-11-software-aes-bindings.py re-derives all
+  22 pins from the pinned original kc per build, cross-checked against the last prelinked image
+  (byte-identity, uniform delta, symtab agreement, mapped-extent containment); build aborts on any
+  failure. Wired in board.toml archives as component:SoftwareAES + this script (replacing the kit
+  fallback binder). Dry-run PASS against bundle v3: 22 bindings, delta 0x1f000000000,
+  archive_sha256 recorded in build/software-aes/bindings.json.
+- Upstream report candidate (extends ADDENDUM corollary): the kit's recorded fallback bindings are
+  ALSO not from this profile's pinned kernelcache at all — their cluster sits at 0x4a80000-based
+  offsets with gMetaClass at 0xfffffff006ae52d0 (below the image floor of any profile layout);
+  the fallback is board-portable NEITHER to source-merged filesets NOR to this profile's layout.

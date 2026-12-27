@@ -52,6 +52,17 @@ CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
 # source-storage provider（A/B 预案）。
 # 但 source-storage 闭包绑 Sheng 仓 package（本板无该依赖）。R2 实机若现 prng 症状再 A/B。
 CONFIG_XNU_SOURCE_STORAGE=n
+# R2 诊断+定案（2026-12-27）：曾试 NATIVE_AES=n——被 kit 门拒（baseline.sh:223-226：
+# RamBlock×非 source-storage **强制** AES 闭包，"qualified original storage/AES prelink
+# closure"）。实机根因已锁：kit 回退绑定件 native-aes-original-bindings.S 钉死的绝对地址
+# 既不属本 profile 布局、也低于本 fileset 镜像下限（IOAESAccelerator::gMetaClass=0x6ae52d0），
+# → PE_init_iokit 里 OSMetaClass::postModLoad 走到即层级2权限异常（ESR 0x96000006，
+# far=0x6ae52e0；见 evidence/build/r2-plain-panic-analysis-2026-12-27.md ADDENDUM 1/2）。
+# 修复（R2 采纳）=本仓绑定器 scripts/build-acer-sfa14-11-software-aes-bindings.py：
+# 从 profile 钉死原始 kc（sha d1003b51…）的 AES fileset-entry symtab derive 全部 22 个绑定，
+# 按上一已预链接镜像交叉核对（__TEXT_EXEC 碎片逐字节一致、uniform vm delta 0x1f000000000、
+# symtab 命中、mapped 段包含），失败即中止。kit 完整 audit 资格链（KDK+gdb-stop live 快照）
+# 属 R3 主线，届时替换。
 CONFIG_XNU_NATIVE_AES=y
 CONFIG_XNU_NATIVE_RAM_BLOCK=y
 

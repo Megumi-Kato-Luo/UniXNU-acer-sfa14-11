@@ -52,12 +52,17 @@ archives = [
   "build-s2b-staging.py",
   "component:ArmDTPlatform",
   "component:ArmCpu",
+  # SoftwareAES 绑定改用本仓绑定器（2026-12-27 R2）：kit 的回退绑定
+  # (scripts/data/native-aes-original-bindings.S) 钉死的是另一块板 kernelcache
+  # 布局的绝对地址，在本板源码重建 fileset 中悬空（实机 v2/v3 同一 panic：
+  # far=钉死 gMetaClass+0x10，ESR=0x96000006，pc=OSMetaClass::postModLoad+0x350）。
+  # 本绑定器从 profile 钉死的原始 kc（sha d1003b51…）的 AES fileset symtab 直接
+  # derive 22 个绑定，按上一轮已预链接镜像（默认 kernel.macho，否则最新 esp bundle）
+  # 交叉核对：__TEXT_EXEC 碎片逐字节一致、碎片 vm delta 全等（本板=0x1f000000000）、
+  # 每个绑定在布局镜像自身 symtab 命中且落在 mapped 碎片内；任一失败即中止构建。
+  # 证据：evidence/build/r2-plain-panic-analysis-2026-12-27.md ADDENDUM + 绑定器 bindings.json。
   "component:SoftwareAES",
-  # IOAESAccelerator 基类闭源（Apple 未开源 IOCryptoAcceleratorFamily）。kit 自带
-  # 绑定器：无本地审计证据时回退到 scripts/data/native-aes-original-bindings.S
-  # （钉死 kernelcache 的原始方法地址），把 original-bindings.o 并入 libSoftwareAES.a。
-  # 必须排在 component:SoftwareAES 之后（消费其 NativeAES.o）。
-  "build-software-aes-bindings.py",
+  "build-acer-sfa14-11-software-aes-bindings.py",
 ]
 [kernel.embedded_components]
 RamBlock = "build-s2b-staging.py"
