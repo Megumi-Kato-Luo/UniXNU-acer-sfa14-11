@@ -38,7 +38,9 @@ python3 scripts/build-acer-sfa14-11-esp.py \
 ```
 
 内核两个变体都在 kit 工作目录：完整 prelink（上面这份，推荐首跑）与
-native-only（`…/kernel.macho` 早先备份的 24.7 MB 版，sha `5b470c3a…`，作为回退）。
+native-only（`./unixnu build kernel --skip-prelink -D ../Macos` 随时重出，注意
+clean-env 规则 `env -u PYTHONPATH`；上一轮产物会被覆盖）。历史完整镜像在各自
+bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）。
 
 ## 1. 上盘（同一根 S2b USB，不覆盖 S2b 轮文件）
 
