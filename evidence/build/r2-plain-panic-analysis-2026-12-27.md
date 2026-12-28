@@ -445,3 +445,49 @@ bootstrap] line seen in the v6 screen), and does the RamBlock channel-A/B design
 IOBlockStorageDriver -> IOMedia -> apfs personality on RAM media) require suppressing this runtime
 reload; (b) "Content Apple_HFS" boot-volume personality vs our APFS-in-RAMDisk seed layout - which
 personality does the kit's seed window expect to match.
+
+# ADDENDUM 7 (2026-12-28, v8 seed round): A2/D4 CLOSED - kernel-computed seed identity == host identity, character-for-character on screen
+
+Photo: evidence/raw/R2_V8_SEED_END_2026-12-28.jpeg sha256
+`131bfa07d0a3d14c583381b04882df427e0c53ee981b077bbb83071c26b5ba01` (8192x6144 original from Downloads,
+hashed into evidence/raw BEFORE analysis this time; companion menu photo of the v7 seed round
+evidence/raw/R2_V7_SEED_MENU_2026-12-28.jpg sha 340cf5c7b93101a0374392bc72b20d0a3a4f4a81fa9856c67cafdbec51756db3).
+[seed] entry, bundle v8 (esp-2026-12-28c, kernel ada63a90, toml ceac3981 carrying nrb-identity=1 for the
+seed entry only). Read via full-width horizontal bands (8000 px) + 2x zoom on the NRB line in LEFT and
+RIGHT halves with an overlapping seam.
+
+Decisive line (one line, wrapped across two zoom crops with 6+ chars of overlap):
+
+    Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOMedia</string><key>Content</key><string ID="2">Apple_HFS</string></dict>
+    NRB seed_sha256=7028d78a01fcd65ac4b7d22e18313136be67d2d2914ef3e7f7565ed6e9dd43ab bytes=33554432 sparse=1 resident=29556736 released=<garbage, see below>
+
+- Left half: `7028d78a01fcd65ac4b7d22e18313136be67d2d2914ef3e7f75`; right half: `7f7565ed6e9dd43ab` -
+  seam overlaps "7f75". Host value for the bundle's scratch-data.img (unchanged since esp-2026-12-27):
+  `7028d78a01fcd65ac4b7d22e18313136be67d2d2914ef3e7f7565ed6e9dd43ab` => **EQUAL, 64/64 characters**.
+  bytes=33554432 (= 32 MiB logical, matches the host probe logical size); sparse=1 (big-sparse import path);
+  resident=29556736 = 7216 pages x 4096 (matches the S2b-era runtime blob page count family).
+  => **A2/D4 two-sided same-boot identity closure ACHIEVED on device.**
+- released= prints garbage (10004509558728294400): device-patch type bug, mine - the global is
+  `volatile uint32_t` (NativeRamBlock.cpp:38) and my patch passed %llu + extern uint64_t => varargs
+  misread. True value 0 (no boot-payload-release arg). Patch fixed on disk (uint32_t + %u, dry-run clean);
+  takes effect at the next kernel build; NO bundle rebuild needed for A2 (identity fields above are
+  correctly typed and unaffected).
+- New device facts on this screen: after the root wait, "[System Event] ... [Subsystem: nvram] [Event: write]
+  boot-picker-bringup-reason as data with size 18" (template at file 987312/2997850) = the OSX-arm64
+  IOSetRecoveryBoot(BSD_BOOTFAIL_MEDIA_MISSING) branch of IOKitBSDInit actually ran (consistent with the
+  60 s waitForService timeout and the stopped scrolling); cascade codes FINALLY settled at full res:
+  0xdc00400a (did not start / start failed), 0xdc008015 (kext failed to load family), 0xdc008017, 0xdc000015 -
+  ALL earlier "0x8e..." readings were low-res misreads, and the thumbnail's second
+  "Waiting on ... Apple_EXT2" line does NOT exist (Apple_EXT2 absent from source and image - a confabulated
+  line caught by the full-width band audit; single Waiting line = Apple_HFS).
+- NativeRamBlock instantiation path (host [S]): CONFIG_XNU_NATIVE_RAM_BLOCK=y (defconfig L67) + kit
+  KernelConfigTables personality IOProviderClass=IOResources IOResourceMatch=IOBSD IOProbeScore=1000;
+  the screen proves start() COMPLETED with the packed seed (ready=1 implied by the printed identity).
+  Root still never mounts because IOStorageFamily/IOBlockStorageDriver runtime bootstrap collides with the
+  embedded classes (ADDENDUM 6) - the O1-O4/adapter question stands, now REFRAMED: the seed disk IS alive
+  in-kernel; what is missing is media publication (IOBlockStorageDriver/IOMedia) above it given the
+  duplicate-class cascade.
+
+Transcription discipline note: every claim here comes from the 8192x6144 original; the chat thumbnails of
+the SAME round produced three misreads (0x8e..., Apple_EXT2, resident=229376 vs 29556736) - archived as
+evidence that downscaled previews must never feed the record.

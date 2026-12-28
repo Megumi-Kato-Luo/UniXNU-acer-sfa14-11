@@ -19,7 +19,9 @@ IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②�
 在 root-wait 打印 NativeRamBlock 全局身份；boot-arg `nrb-identity=1` 仅 seed 条目携带，
 unixnu.toml 相应变化）；ADT 语义与 v6/v7 相同（`crypto-hash-method="sha2-384"` 在位，
 random-seed 必然轮换）。v7=esp-2026-12-28b 已实跑两轮：根因④消失、[plain] 无 panic 到达
-root 等待；seed 观察轮（无仪表化，故屏上无 NRB 行=符合源码事实）。
+root 等待；seed 观察轮（无仪表化，故屏上无 NRB 行=符合源码事实）。**v8 seed 轮已实跑并达成
+A2/D4 闭环**（屏上 `NRB seed_sha256=7028d78a…9dd43ab` 与主机 64/64 全等；ADDENDUM 7；
+发现并修复仪表化补丁 released 字段的 %u/%llu 类型 bug——下轮 kernel 构建生效）。
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
@@ -97,7 +99,9 @@ bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=
   `NRB identity absent: ready=0`）。该行打在 root-wait 窗口末端，**断电前停在末屏可拍**
   （v7 实测：root-wait 后滚动即停，OSX-arm64 无周期 "Still waiting"）。屏上与主机对
   bundle 内 `scratch-data.img` 算出的 `7028d78a…9dd43ab`（§0）逐字符一致 ⇒ D4 两侧同
-  boot 闭环完成。跨 boot 规则不变：换任何一轮开机必须连同新回传 staged.dbr 重打包。
+  boot 闭环完成。**v8 seed 轮已实跑达成（2026-12-28，ADDENDUM 7：64/64 全等，
+  bytes=33554432/sparse=1/resident=29556736；root 仍未挂上=media publication 问题，归 O1-O4）。**
+  跨 boot 规则不变：换任何一轮开机必须连同新回传 staged.dbr 重打包。
 - 若卡在 A1 之前（无内核文本）：先回退 native-only 变体重跑（替换 `kernel.macho` 即可，
   ADT 不变）；仍黑屏则用 `S2BSTAGE.EFI` 链回 S2b 轮并拍照记录最后状态。
 

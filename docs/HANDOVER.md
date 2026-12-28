@@ -100,15 +100,12 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
-1. **seed 条目 A2/D4 闭环**（v7 已上盘、[plain] 轮已 PASS=预期内 mountroot 等待风暴，见 ADDENDUM 6）：
-   重启按键选 `seed`，拍 DarwinBoot PackedRAMDisk 交接 + 内核 NativeRamBlock 身份行
-   （`seed_identity`/`stream_hash*`）vs 主机对 bundle 内 `scratch-data.img` 算出的
-   `7028d78a…9dd43ab`（blob v4→v7 逐位不变）；换轮必须连同新回传 staged.dbr 重打包
-   （同 boot 两侧哈希规则）。
-2. **存储栈语义（v7 屏新开的[S]级问题，进 O1-O4 前主机侧先源码闭环）**：运行时装载
-   IOStorageFamily 撞内建 `__kernel__` 类的级联（0xdc00400a/0xdc000017/0xdc000015）与
-   root 等待 personality（IOProviderClass=IOMedia、Content=Apple_HFS）——RamBlock seed
-   介质应满足哪条匹配、prelink root 之外的运行时 retry 路径是否该抑制。
+1. **存储语义源码闭环（主机侧，无需上板；A2 已于 v8 seed 轮达成，见 ADDENDUM 7）**：为何
+   prelink roots 之外还会出现 IOStorageFamily/IOBlockStorageDriver 的**运行时装载**并撞内建类
+   （0xdc00400a 级联）；root-wait personality（IOMedia/Content=Apple_HFS）应由哪条链满足；
+   抑制运行时 retry vs 接线 O1-O4 通道 B 适配类，先源码定案再动手。
+2. **A2/D4 已闭环**（v8 seed 轮：屏幕 `NRB seed_sha256` == 主机 `7028d78a…9dd43ab` 64/64；
+   seed 盘在内核里活着，缺的是其上的介质发布）。换轮仍守 staged.dbr 同 boot 重打包规则。
 3. **O1-O4**：RamBlock 通道 B 适配类接线（`scripts/build-s2b-staging.py`）。
 4. **R2b display fork**（LEGACY 翻 y 的归档脚本 fork）与 S2a USB（QcomDwc3）。
 5. **owner 家族复活**（source-storage provider 或 full verified probe）→ S2c。

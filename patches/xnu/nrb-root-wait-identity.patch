@@ -18,7 +18,7 @@ diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
 +			extern volatile uint64_t native_ram_block_bytes;
 +			extern volatile uint32_t native_ram_block_sparse;
 +			extern volatile uint64_t native_ram_block_resident_bytes;
-+			extern volatile uint64_t native_ram_block_seed_released;
++			extern volatile uint32_t native_ram_block_seed_released;
 +			extern volatile uint8_t native_ram_block_seed_sha256[32];
 +			if (native_ram_block_ready) {
 +				char hex[65];
@@ -28,7 +28,7 @@ diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
 +					hex[2 * i + 1] = digits[native_ram_block_seed_sha256[i] & 0xf];
 +				}
 +				hex[64] = '\0';
-+				IOLog("NRB seed_sha256=%s bytes=%llu sparse=%u resident=%llu released=%llu\n",
++				IOLog("NRB seed_sha256=%s bytes=%llu sparse=%u resident=%llu released=%u\n",
 +				    hex, native_ram_block_bytes, native_ram_block_sparse,
 +				    native_ram_block_resident_bytes, native_ram_block_seed_released);
 +			} else {
