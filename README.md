@@ -9,7 +9,8 @@ https://github.com/UniXNU/UniXNU ）完成；方法见 https://unixnu.com/zh/ �
 根因已闭环（①AES 钉死绑定悬空→本仓绑定器，v4 实机确认消失；②DTS intc 惯例
 `interrupts`→已删属性，v5 实机确认消失并首达 bsd_init `04 MAC policy init`；③ADT 缺
 `crypto-hash-method`→`[adt.chosen.string]` 注入，v6 实机确认消失并首达 `09 BSD entry`；
-④ veneer 岛被 __LINKEDIT 吞→绑定器发跳转垫片，待 v7 实机）。待上盘= **bundle v7**
+④ veneer 岛被 `__LINKEDIT` 吞→绑定器发跳转垫片，v7 [plain] 实机确认消失（无 panic，到达
+root 等待窗口=预期内终态）。待跑= **bundle v7 的 seed 轮（A2/D4）**
 （`../UniXNU/out/acer-sfa14-11/esp-2026-12-28b/`，哈希表见 `docs/R2_KERNEL_RUNBOOK.md` §0）。
 **换机/换 agent 从 `docs/HANDOVER.md` 入场**（状态快照、迁移清单、命令、队列、开场提示词）。
 

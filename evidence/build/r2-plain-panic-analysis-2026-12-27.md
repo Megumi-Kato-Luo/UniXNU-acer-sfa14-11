@@ -395,3 +395,53 @@ Bundle v7 = esp-2026-12-28b: kernel 36e7c6a7e65157781fdbf29fa6c62859110c1e549a6e
 Next-round expectation: the storage stack at bsd entry survives NativeAES instantiation (KAYT runs!), then
 root-mount behavior (apfs over the packed RAMDisk / or the expected pre-A2 failure), or the Libm-family
 latent sites if something reaches them (they would be a follow-up: Apple fragment fixups, not board data).
+
+# ADDENDUM 6 (2026-12-28, v7 plain round): root cause ④ PROVEN gone on device — NO PANIC; boot reaches the mountroot wait window; storage bootstrap cascade = duplicate classes vs embedded __kernel__
+
+Photo: evidence/raw/R2_V7_PLAIN_END_2026-12-28.jpeg sha256
+`51ad8bcf7610d49fecd7597db93bc9c4e42bc34e7683dec348a88159f91d8d22` (4096x3072; 7 full-width horizontal
+crops; every interpreted line `grep -abo` string-audited against the booted 36e7c6a7 image). [plain]
+entry, bundle v7 (esp-2026-12-28b).
+
+Screen facts (chronological bottom = newest; IOReport tick timestamps ~[852810737] = tens of seconds of
+running bsd):
+- NativeAES instantiation point PAST: no panic header anywhere on screen; the AES construction site of
+  v6 (alloc+0x34 bl into __LINKEDIT) is gone -> root cause ④ device-proven fixed (thunks work).
+- The screen is a runtime-kext bootstrap cascade, all lines template-verified in-image:
+  "Kext %s start failed (result 0x%x)." / "Failed to load kext %s (error 0x%x)." /
+  "Dependency %s of kext %s failed to load." / "removeKext() called for %s, only supported on embedded
+  for DriverKit dexts" / "OSMetaClass: Kext %s class %s is a duplicate;kext %s already has a class by
+  that name." / "Couldn't alloc class \"%s\"." / "Waiting on %s" next to "Waiting for matching to
+  complete" and "Waiting for boot volume with UUID %s" (root-wait machinery).
+- Cascade root line (repeats): "OSMetaClass: Kext com.apple.iokit.IOStorageFamily class
+  IOBlockStorageDevice is a duplicate;kext __kernel__ already has a class by that name." followed by
+  "Kext com.apple.iokit.IOStorageFamily did not start (return code 0xdc00400a)." - the runtime
+  bootstrap of IOStorageFamily collides with the classes already EMBEDDED in the merged base kernel
+  (modern-XNU built-in storage reality; the same built-in fact the v2 round recorded for skywalk).
+  Collateral (0xdc000017/0xdc000015): com.apple.filesystems.apfs, AppleARMPlatform, IOUSBHostFamily,
+  IOUSBMassStorageDriver; class alloc failures for AppleARMBootPerf/AppleARMSFRManifest/
+  AppleDiskImagesController/AppleSystemPolicy/EndpointSecurityDriver/IOBluetoothHCIController/
+  IOTimeSyncRootService/AppleUSBHostResources(TypeC)/IOUSBMassStorageResource/com_apple_filesystems_apfs.
+- Root-wait line (last big one): "Waiting on <dict ID=\"0\"><key>IOProviderClass</key><string
+  ID=\"1\">IOMedia</string><key>Content</key><string ID=\"2\">Apple_HFS</string></dict...>" = the
+  boot-volume match machinery waiting for an IOMedia personality; [plain] has no PackedRAMDisk, so this
+  WAIT/retry storm is exactly the expected pre-A2 terminal state (runbook: failure after A1/A2 =
+  expected). Image4r line now shows "magazine[zinel]: magazine write failed; may be expected: 30"
+  (warning class, template at 5160664; magazine names rotate: cptrx1/clr/pdmg/zinel across rounds).
+- IONVRAM late writes: "IONVRAMCHRPHandler.cpp: serializeVariables:633 - No _nvramController" and
+  ":928 - serializeVariables failed, ret=0xe00002d8" (templates at 2962948/2964168) = our volatile
+  nvram-proxy has no writable controller - benign at this stage, follow-up for persistence.
+
+Transcription correction to ADDENDUM 5 (mandatory honesty line): in the v6 photo pass the OSKext result
+codes were read as "0x8e00040a/0x8e00015c"; the v7 crops of the SAME kext lines prove the code family is
+**0xdc00400a / 0xdc000017 / 0xdc000015** (0xDCxxxxxx = kOSKextReturn domain). The duplicate-class line
+in ADDENDUM 5 likewise read "text_kernel" where v7's sharper crop shows "kext __kernel__".
+
+Next (this round's queue): seed-entry boot on the same v7 bundle for the A2/D4 identity closure
+(host value 7028d78a...9dd43ab unchanged). Deeper questions OPENED by this screen (next-queue material,
+[S]/[H] level notes): (a) why does the runtime path try to bootstrap IOStorageFamily/apfs at all when
+they are prelinked roots - did their bootstrap in PE_init_iokit fail silently (watch the [IOStorage
+bootstrap] line seen in the v6 screen), and does the RamBlock channel-A/B design (NativeRamBlock ->
+IOBlockStorageDriver -> IOMedia -> apfs personality on RAM media) require suppressing this runtime
+reload; (b) "Content Apple_HFS" boot-volume personality vs our APFS-in-RAMDisk seed layout - which
+personality does the kit's seed window expect to match.

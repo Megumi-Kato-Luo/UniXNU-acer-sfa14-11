@@ -23,10 +23,11 @@
 - 已解决根因③：ADT `/chosen` 缺 `crypto-hash-method` → image4r 在 `04 MAC policy init`
   直接 panic（ADDENDUM 4；v5 实机触发；v6 board.toml `[adt.chosen.string]` 注入
   sha2-384，**v6 实机确认站点消失**）。
-- 已解决根因④（主机侧证明，待 v7 实机）：ld64 给 extern-absolute 引脚生成的 **branch veneer
+- 已解决根因④：ld64 给 extern-absolute 引脚生成的 **branch veneer
   岛被 prelink 合并器扩 `__LINKEDIT` 时吞掉** → NativeAES 构造 bl 悬在 __LINKEDIT
-  （esr 0x8600000f；ADDENDUM 5；v6 实机触发于 `09 BSD entry`）。本仓绑定器改发**跳转垫片**
-  （BRANCH26 引脚=真函数 thunk；gMetaClass 类地址引脚保持 .set）。
+  （esr 0x8600000f；ADDENDUM 5；v6 实机触发于 `09 BSD entry`）。本仓绑定器改发真函数垫片
+  （BRANCH26 引脚=真 thunk；地址类引脚保持 .set）；**v7 [plain] 实机确认站点消失**：全程
+  无 panic，终态=预期内 mountroot 等待风暴（ADDENDUM 6）。
 - 当前待上盘工件 = **bundle v7**：`<kit>/out/acer-sfa14-11/esp-2026-12-28b/`，哈希表见
   runbook §0（kernel `36e7c6a7…` 两变体同值；ADT `5cefa163…`/`3669a66d…`；
   DarwinBoot/BOOTAA64/blob/toml 与 v2 以来不变）。
@@ -35,7 +36,7 @@
   mountroot 与 NativeAES KAYT 实跑仍未证（等 v7 轮）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
-  `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十一轮止）。
+  `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十二轮止）。
 
 ## 3. 两仓布局与版本锚点
 
@@ -98,14 +99,15 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
-1. **v7 上盘**（根因④的实机验证）：预期跨过 `09 BSD entry` 的 NativeAES 构造点，走存储栈
-   实例化+KAYT，到 mountroot（那里失败=预期内）。直接 panic 拍全 reason 行；异常型必拍
-   第 2 行 `esr/far/sp/spsr`；照片回传→哈希入 `evidence/raw/`→主机比对→入 ADDENDUM。
-   已知同族遗留=7 个 Libm veneer 点（Apple 片段内部，暂未上路径；若触发按 ADDENDUM 5
-   线索处理）。
-2. **A2/D4 闭环**：菜单选 `seed` 条目，内核 NativeRamBlock 身份行 vs 主机对 bundle 内
-   `scratch-data.img` 算出的 `7028d78a…9dd43ab`；换轮必须连同新回传 staged.dbr 重打包
+1. **seed 条目 A2/D4 闭环**（v7 已上盘、[plain] 轮已 PASS=预期内 mountroot 等待风暴，见 ADDENDUM 6）：
+   重启按键选 `seed`，拍 DarwinBoot PackedRAMDisk 交接 + 内核 NativeRamBlock 身份行
+   （`seed_identity`/`stream_hash*`）vs 主机对 bundle 内 `scratch-data.img` 算出的
+   `7028d78a…9dd43ab`（blob v4→v7 逐位不变）；换轮必须连同新回传 staged.dbr 重打包
    （同 boot 两侧哈希规则）。
+2. **存储栈语义（v7 屏新开的[S]级问题，进 O1-O4 前主机侧先源码闭环）**：运行时装载
+   IOStorageFamily 撞内建 `__kernel__` 类的级联（0xdc00400a/0xdc000017/0xdc000015）与
+   root 等待 personality（IOProviderClass=IOMedia、Content=Apple_HFS）——RamBlock seed
+   介质应满足哪条匹配、prelink root 之外的运行时 retry 路径是否该抑制。
 3. **O1-O4**：RamBlock 通道 B 适配类接线（`scripts/build-s2b-staging.py`）。
 4. **R2b display fork**（LEGACY 翻 y 的归档脚本 fork）与 S2a USB（QcomDwc3）。
 5. **owner 家族复活**（source-storage provider 或 full verified probe）→ S2c。

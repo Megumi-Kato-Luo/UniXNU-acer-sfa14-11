@@ -122,4 +122,8 @@ bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=
   另有 7 个 Libm 同族点，属 Apple 片段内部，暂未上路径）。v7=绑定器改发**跳转垫片**（BRANCH26 引用的
   引脚变真函数，无 veneer），kernel 重链。
   若再 panic：异常型仍必拍第 2 行 esr/far/sp/spsr；直接 panic 型则拍全 reason 行与前后各屏；
-  若走到 mountroot 才失败=A1/A2 之后预期内（见本节第一条）。
+  若走到 mountroot 才失败=A1/A2 之后预期内（见本节第一条）。v7=[plain] 已实跑：**根因④站点消失、
+  全程无 panic**；终态=运行时装载 IOStorageFamily 撞内建类（duplicate;kext __kernel__）、
+  apfs/AppleARMPlatform/IOUSBHostFamily/IOUSBMassStorageDriver 连坐（0xdc00400a/0xdc000017/0xdc000015）、
+  root 等待 `Waiting on <dict IOProviderClass=IOMedia, Content=Apple_HFS…>`——[plain] 无 initrd 时
+  即预期内终态（ADDENDUM 6；同轮更正 v6 里 0x8e… 系误读，真码族=0xdc…）。
