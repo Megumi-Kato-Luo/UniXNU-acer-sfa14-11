@@ -13,26 +13,27 @@ IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②�
 证据规则沿用全局约定：照片→回传→哈希入 `evidence/raw/`；两侧哈希必须**同 boot 闭环**
 （固件每次 boot 重写 ESP 上的 `PersistentInfo.bin`，跨 boot 内容哈希必变）。
 
-## 0. 工件（主机已产出并验证；v7 目录 `out/acer-sfa14-11/esp-2026-12-28b/`）
+## 0. 工件（主机已产出并验证；当前=v9 目录 `out/acer-sfa14-11/esp-2026-12-28d/`）
 
-本节工件为 **v8**=A2 仪表化轮：kernel 重链（新设备补丁 `patches/xnu/nrb-root-wait-identity.patch`
-在 root-wait 打印 NativeRamBlock 全局身份；boot-arg `nrb-identity=1` 仅 seed 条目携带，
-unixnu.toml 相应变化）；ADT 语义与 v6/v7 相同（`crypto-hash-method="sha2-384"` 在位，
-random-seed 必然轮换）。v7=esp-2026-12-28b 已实跑两轮：根因④消失、[plain] 无 panic 到达
-root 等待；seed 观察轮（无仪表化，故屏上无 NRB 行=符合源码事实）。**v8 seed 轮已实跑并达成
-A2/D4 闭环**（屏上 `NRB seed_sha256=7028d78a…9dd43ab` 与主机 64/64 全等；ADDENDUM 7；
-发现并修复仪表化补丁 released 字段的 %u/%llu 类型 bug——下轮 kernel 构建生效）。
+本节工件为 **v9**=存储绑定轮（ADDENDUM 9：provider 不再把 refer/ 的 IOBlockStorageDevice 编进
+`__kernel__`，改为原始类 import 引脚（43 名，2 个 BRANCH 引脚发跳转垫片），判定点=[plain]
+与 [seed] 屏上 duplicate-class/级联行**消失**；[seed] 的 NRB 行应不变）。仪表化补丁
+`released=%u` 修正随本轮 kernel 生效（主机已验：镜像含 `released=%u`、无 `released=%llu`）。
+v8=esp-2026-12-28c 已实跑并达成 A2/D4 闭环（ADDENDUM 7）。
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
 | `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519`（不变） |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd`（不变） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `ada63a9076ae872ed18c184b2c578840c91024a2d2bbba90a81df0125dcc2214`（=kernel.macho） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `9919209349634a3e90a52214c3e094bf0b925515bd5c1084e74df5119e41b30e` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `ada63a9076ae872ed18c184b2c578840c91024a2d2bbba90a81df0125dcc2214` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `8505138f39d14490c2e5cc87ea3c1f286f3b11dd850c642f85d1823496afb510` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `2fd54a5ac6cd6a4e50bc426462122d86463f773e026f2e61f1c8c4f7085acc69`（=kernel.macho） |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `d2b1a5a0e52869b897662a2846faf0e918cb6fb63b242b36a56030360b4eeef7` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `2fd54a5ac6cd6a4e50bc426462122d86463f773e026f2e61f1c8c4f7085acc69` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `8832ea4d095dd756f351df2f2d07ea87dce70eed322b9f96be7dcb2b1194bc63` |
 | `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493`（不变） |
-| `esp/EFI/UniXNU/unixnu.toml` | 1,121 | `ceac3981639e8c4fd6e7c78bb94cb0fac6319a667928172978a77141c282e642`（seed 条目 args +`nrb-identity=1`） |
+| `esp/EFI/UniXNU/unixnu.toml` | 1,121 | `ceac3981639e8c4fd6e7c78bb94cb0fac6319a667928172978a77141c282e642`（与 v8 相同） |
+
+历史：v8=esp-2026-12-28c（kernel ada63a90 两轮实跑；A2/D4 闭环）；v7=esp-2026-12-28b
+（根因④消失轮）；v2-v6 见各自 bundle 与 ADDENDUM 1-6。
 
 注意（2026-12-28 换机审计）：ADT 每次打包注入新的 `/chosen/random-seed`（kit devicetree.py:343
 `os.urandom(256)`），**ADT sha256 跨打包不可复现**；打包比对锚点=尺寸+非-ADT 件哈希+`cmp -l` 差异块定位。

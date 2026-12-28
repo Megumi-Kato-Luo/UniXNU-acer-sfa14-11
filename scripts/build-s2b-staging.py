@@ -20,13 +20,22 @@ Contents of one archive, all objects audited for the exact kernel target
     tested logic cores present at link (interface doc sections 4/7).
   * rbwin.c + rbdesc.c + sha256.c - host unit-tested pure logic cores
     (s2b_proto/test/run.sh ALL PASS), compiled unmodified.
-  * IOBlockStorageDevice.cpp - UNMODIFIED original base class from the
-    kit-pinned refer/IOStorageFamily (named by the first real link: 45
-    undefined base members; see step 3 in main()). The IOAESAccelerator
-    side is NOT compiled here: it is closed-source, and the kit ships a
-    recorded original-kernelcache binding script
-    (build-software-aes-bindings.py + scripts/data/native-aes-original-
-    bindings.S) which board.toml runs after component:SoftwareAES.
+  * original-storage-bindings.S/.o - NOT an embedded copy any more (changed 2026-12-28
+    after rounds 63/64): the pristine base class compiled here made IOStorageFamily's
+    kmod start fail on device with kOSMetaClassDuplicateClass (0xdc00400a); OSMetaClass
+    rolled back the kext's whole class list (OSX target logs instead of panicking), so
+    IOMedia/IOBlockStorageDriver/partition schemes/IOMediaBSDClient never registered and
+    the mountroot wait could never match (ADDENDUM 6/8). The canonical kit route
+    (build-virtio-mmio-bindings.py for RamBlock, proven on dizi-rchen14b) keeps the
+    imports undefined and pins them to the ORIGINAL class inside the prelinked
+    IOStorageFamily. Pins are re-derived every build from the profile-pinned original
+    mac17j kernelcache fileset symtab (it keeps full kext symbol tables; sha256 checked
+    against the OS profile), rebased to the last prelinked layout image and verified:
+    every function pin must match Apple's own bytes in BOTH images, and every pin must
+    land in the kext's mapped bundle extent. Pins our objects BRANCH-call are emitted as
+    self-contained jump thunks (the root-cause-4 lesson: never let ld64 veneer an
+    extern-absolute branch across the prelink merge); pins referenced only as addresses
+    (gMetaClass, the vtable) stay absolute .set, exactly like the AES binder.
 
 Open items unchanged (see the skeleton header): O1 service matching,
 O2 liveness gate hardening, O3 DarwinBoot window-return exclusion,
@@ -37,10 +46,12 @@ Evidence level after this wiring: build level for the archive (objects
 audited); device level remains open until the R2 board round boots and the
 in-boot two-side seed comparison closes.
 """
+import hashlib
 import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from kernel_target import TRIPLE, check_object
@@ -51,6 +62,68 @@ SP = DEVICE / 's2b_proto'
 OUT = TREE / 'build/ram-block'
 ARCHIVE = OUT / 'libRamBlock.a'
 RECIPE = TREE / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json'
+ORIGINAL_KC_SHA256 = 'd1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9'
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def find_original_kc():
+    env = os.environ.get('UNIXNU_KERNELCACHE')
+    if env:
+        return Path(env)
+    node = TREE
+    for _ in range(6):
+        node = node.parent
+        cand = node / 'ipsw'
+        if cand.is_dir():
+            for build in sorted(cand.iterdir()):
+                kc = build / 'kernelcache.decompressed'
+                if kc.is_file():
+                    return kc
+    raise SystemExit('original kernelcache not found under an out/ipsw directory')
+
+
+def find_layout_image():
+    work = TREE.parent
+    macho = work / 'kernel/kernel.macho'
+    record = work / 'kernel/kernel.json'
+    if macho.is_file() and record.is_file():
+        try:
+            data = json.loads(record.read_text())
+            if not data.get('prelink_skipped') and data.get('candidate_sha256') == sha256(macho):
+                return macho
+        except (json.JSONDecodeError, KeyError):
+            pass
+    bundles = []
+    node = work
+    for _ in range(5):
+        node = node.parent
+        bundles += list(node.glob('*/esp-*/esp/EFI/UniXNU/Payloads/kernel.macho'))
+        bundles += list(node.glob('acer-sfa14-11/esp-*/esp/EFI/UniXNU/Payloads/kernel.macho'))
+    bundles = sorted(set(bundles), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not bundles:
+        raise SystemExit('no prelinked fileset image found to derive the storage binding layout from')
+    return bundles[0]
+
+
+def bundle_storage_entry(data):
+    import plistlib
+    at = 0
+    while True:
+        at = data.find(b'_PrelinkInfoDictionary', at + 1)
+        if at < 0:
+            raise SystemExit('layout image has no _PrelinkInfoDictionary')
+        i = data.rfind(b'<?xml', 0, at)
+        j = data.find(b'</plist>', at)
+        try:
+            p = plistlib.loads(data[i:j + 8])
+        except Exception:
+            continue
+        entries = p.get('_PrelinkInfoDictionary')
+        if isinstance(entries, list):
+            return p, next(x for x in entries if x.get('CFBundleIdentifier') == 'com.apple.iokit.IOStorageFamily')
 
 
 def compile_args(source, destination, c_language=False):
@@ -133,27 +206,79 @@ def main():
                                    extra_includes=[stage] + ([abi] if not is_c else []),
                                    c_language=is_c))
 
-    # 3. Original IOBlockStorageDevice base implementation, unmodified from the
-    #    kit-pinned open-source family (refer/IOStorageFamily, validated clean
-    #    and pinned by the storage-headers step this same run). The first real
-    #    kernel link named 45 undefined base members (gMetaClass, the virtual
-    #    family, the _RESERVED slot implementations, vtable) imported by
-    #    NativeRamBlock/RamBlockWindows/NativeAES-side code: a prelinked kernel
-    #    links every force_load member statically, so the base classes must
-    #    live in a linked archive. The kit's own Sheng recipe compiles the
-    #    same file (with a late-renamed metaclass to coexist with the original
-    #    class in the Apple collection); we link the pristine original for the
-    #    smoke and keep the late-rename as a recorded R2b item in case boot
-    #    shows duplicate-class effects. Same header set and TargetConditionals
-    #    as the objects above, so vtable layouts agree inside this archive.
-    # The family source intentionally implements its own deprecated entry
-    # (IOBlockStorageDevice.cpp:209 calls doSynchronizeCache, marked
-    # deprecated in its own header) - Apple builds it with that diagnostic
-    # off, so we do the same for this one object.
-    family = TREE / 'refer/IOStorageFamily/IOBlockStorageDevice.cpp'
-    objects.append(compile_one('IOBlockStorageDevice', family,
-                               extra_includes=[TREE / 'build/storage-abi/include'],
-                               extra_flags=['-Wno-deprecated-declarations']))
+    # 3. Original IOBlockStorageDevice bindings (ADDENDUM 8; replaces the embedded base
+    #    class copy that made IOStorageFamily fail to start on device). Collect every
+    #    undefined base import of the objects above, resolve each name in the ORIGINAL
+    #    mac17j kernelcache's IOStorageFamily fileset symtab (profile sha pinned),
+    #    rebase onto the last prelinked layout image, verify extent and Apple's own
+    #    function bytes at every code pin, then emit absolute pins (.set) for address
+    #    references and jump thunks for branch references (root-cause-4 lesson).
+    imports = set()
+    for o in objects:
+        out = subprocess.run(['xcrun', 'nm', '-u', str(o)], capture_output=True, text=True).stdout
+        imports |= {line.strip() for line in out.splitlines()
+                    if line.strip().startswith('__Z') and 'IOBlockStorageDevice' in line}
+    imports.add('__ZTV20IOBlockStorageDevice')
+    sys.path.insert(0, str(TREE / 'kits/XnuPrelink'))
+    from kc_image import Image
+    kc_path = find_original_kc()
+    if sha256(kc_path) != ORIGINAL_KC_SHA256:
+        raise SystemExit(f'{kc_path} does not match the OS profile kernelcache pin')
+    layout_path = find_layout_image()
+    layout = layout_path.read_bytes()
+    kc_outer = Image(kc_path.read_bytes(), 0)
+    kc_load, kc_fo = kc_outer.entries['com.apple.iokit.IOStorageFamily']
+    kc_kext = Image(kc_outer.data, kc_fo)
+    kext_syms = {n: a for a, names in kc_kext.symbols().items() for n in names}
+    kext_exec = next(s for s in kc_kext.segments if s['name'] == '__TEXT_EXEC')
+    bundle, entry = bundle_storage_entry(layout)
+    delta = (entry['_PrelinkExecutableLoadAddr'] % (1 << 64)) - kc_load
+    outer_b = Image(layout, 0)
+    ranges = [(s['va'], s['va'] + s['size']) for s in outer_b.segments if s['size']]
+    pins = {}
+    for name in sorted(imports):
+        at = kext_syms.get(name)
+        if at is None:
+            raise SystemExit(f'original IOStorageFamily symtab has no {name}')
+        want = at + delta
+        if not any(lo <= want < hi for lo, hi in ranges):
+            raise SystemExit(f'rebased pin {want:#x} for {name} outside every mapped segment')
+        if kext_exec['va'] <= at < kext_exec['va'] + kext_exec['size']:
+            a = kc_kext.offset(at, 64)
+            b = outer_b.offset(want, 64)
+            if kc_outer.data[a:a + 64] != layout[b:b + 64]:
+                raise SystemExit(f'code at pin {want:#x} for {name} is not byte-identical to the original')
+        pins[name] = want
+    branch_pins = set()
+    for o in objects:
+        rel = subprocess.run(['xcrun', 'llvm-objdump', '-r', str(o)], capture_output=True,
+                             text=True, check=True).stdout
+        branch_pins |= {line.split()[-1] for line in rel.splitlines()
+                        if 'ARM64_RELOC_BRANCH26' in line and 'IOBlockStorageDevice' in line}
+    pieces = ['.section __TEXT_EXEC,__text\n.p2align 2\n'] if branch_pins else []
+    for name, address in sorted(pins.items()):
+        if name in branch_pins:
+            pieces.append(f'.globl {name}\n{name}:\n'
+                          f'\tmovz x16, #0x{address & 0xFFFF:x}\n'
+                          f'\tmovk x16, #0x{(address >> 16) & 0xFFFF:x}, lsl #16\n'
+                          f'\tmovk x16, #0x{(address >> 32) & 0xFFFF:x}, lsl #32\n'
+                          f'\tmovk x16, #0x{(address >> 48) & 0xFFFF:x}, lsl #48\n'
+                          f'\tbr x16\n')
+        else:
+            pieces.append(f'.globl {name}\n.set {name}, {address:#x}\n')
+    bindings_source = OUT / 'original-storage-bindings.S'
+    bindings_source.write_text(''.join(pieces))
+    bindings_o = OUT / 'original-storage-bindings.o'
+    subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-Werror', '-Wno-incompatible-sysroot',
+                    '-c', str(bindings_source), '-o', str(bindings_o)], check=True)
+    objects.append(bindings_o)
+    (OUT / 'storage-bindings.json').write_text(json.dumps({
+        'original_kernelcache': str(kc_path), 'original_sha256': sha256(kc_path),
+        'layout_image': str(layout_path), 'layout_sha256': hashlib.sha256(layout).hexdigest(),
+        'rebase_delta': hex(delta), 'thunked_pins': sorted(branch_pins),
+        'pins': {n: hex(v) for n, v in sorted(pins.items())},
+        'original_code_modified': False,
+    }, indent=2) + '\n')
 
     ARCHIVE.unlink(missing_ok=True)
     subprocess.run(['xcrun', 'ar', 'rcs', str(ARCHIVE), *[str(o) for o in objects]], check=True)

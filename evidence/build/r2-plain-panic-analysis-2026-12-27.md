@@ -574,3 +574,56 @@ the cascade lines GONE (same proof shape as root causes 1-4).
   bases give ASCII garbage in every candidate base; the module's 1477-entry table contains no
   IOBlockStorageDevice name; the outer image has no LC_SYMTAB at all). Do not plan symbol-table
   based bindings against the bundle; scan by structure/code identity.
+
+# ADDENDUM 9 (2026-12-28, host+build): storage bindings IMPLEMENTED - bundle v9 (kernel 2fd54a5a)
+
+Resolution of the ADDENDUM 8 blocker, better than both planned routes. The structural-scan
+route was tried and abandoned (the merged bundle's per-kext symtab is garbage - already
+NEGATIVE_RESULTS 19 - and the vtable chain layout in the collection defeated run matching;
+the Darwin-23 code-identity route also failed honestly: only 1/43 function bodies of the
+shipped 27.3 binary match the public Darwin 23 source - Apple's binary moved on, which is
+exactly why the kit audit pins original_executable_sha256).
+
+Decisive fact (host [S], from the OS profile itself): profiles/os/macos-27.3-26C5035r/profile.toml
+lines 38-39 - "mac17j keeps full symbol tables on the kernel and every kext, so the prelink
+map is built from names". The ORIGINAL pinned kernelcache (out/ipsw/26C5035r/kernelcache.decompressed,
+sha d1003b51..., LC_FILESET_ENTRY format) contains per-kext Mach-O images with complete nlist
+symbol tables: kits/XnuPrelink/kc_image.py reads them (that is what emit_prelink uses).
+
+scripts/build-s2b-staging.py step 3 rewritten (board provider, all checks hard-fail):
+  - import set = the union of undefined IOBlockStorageDevice symbols of the real compiled
+    objects + __ZTV (43 names);
+  - every name resolved in the ORIGINAL kext symtab (exact mangled match);
+  - rebased to the last prelinked layout image (IOStorageFamily _PrelinkExecutableLoadAddr
+    vs fileset entry vm; delta 0x1f000000000) and every pin verified to land inside a mapped
+    bundle segment;
+  - every FUNCTION pin additionally verified byte-identical (64 B) between the original kc
+    and the booted-layout image (Apple's own code, unmodified);
+  - pins our objects BRANCH26-call (exactly 2: the C2 and D2 ctors/dtor path) are emitted as
+    self-contained movz/movk+br jump thunks in __TEXT_EXEC (root-cause-4 pattern); address
+    pins (gMetaClass 0xfffffff00cc75220, __ZTV 0xfffffff00891cb70, all vtable method pins)
+    stay absolute .set;
+  - archive now: NativeRamBlock sha256 rbdesc rbwin RamBlockWindows original-storage-bindings
+    (NO embedded IOBlockStorageDevice.o) => __kernel__ no longer registers a duplicate class,
+    IOStorageFamily's kmod start must succeed and the whole media chain (IOBlockStorageDriver
+    personality -> IOMedia -> schemes -> IOMediaBSDClient) comes from Apple's own kext.
+Provenance record: tree/build/ram-block/storage-bindings.json (+ evidence/build/
+original-storage-bindings-audit-2026-12-28.json for the standalone derivation).
+
+Build: ./unixnu build kernel -D ../Macos -> kernel.macho sha256
+2fd54a5ac6cd6a4e50bc426462122d86463f773e026f2e61f1c8c4f7085acc69 (both variants equal,
+as in v8). The round-63 released=%u instrumentation-patch fix is in this image (host-verified:
+'released=%u' present at file 2998795, 'released=%llu' absent), and the NRB format string
+is present at 2998741. Bundle v9 = out/acer-sfa14-11/esp-2026-12-28d (manifest host-verified;
+blob 7faf0a89 unchanged => host seed identity 7028d78a...9dd43ab unchanged; toml ceac3981
+unchanged - still the v8 seed entry with nrb-identity=1).
+
+Expected v9 device facts (the single variable is the binding change):
+  [plain]: the duplicate-class lines and the 0xdc00400a/0xdc008015/0xdc008017 dependency
+    cascade must be GONE; boot still ends in the root-wait Waiting line (no seed = expected).
+  [seed]: cascade gone AND the NRB identity line still prints (start now runs against Apple's
+    own IOBlockStorageDevice implementation); media publication above the seed should be alive
+    (IOBlockStorageDriver attaches to our NativeRamBlock; whole-disk IOMedia on the 32 MiB
+    FAT32 window). Root-wait still unsatisfied (Content=Apple_HFS vs FAT32 media) - expected;
+    the explicit root-mount attempt (root= boot-arg, expected terminal 'mount rejected') is a
+    deliberate v10 variable, not mixed into this round.

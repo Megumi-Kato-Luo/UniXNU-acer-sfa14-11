@@ -39,8 +39,10 @@
   类表（不 panic）→ IOStorage/IOMedia/IOBlockStorageDriver/scheme/BSDClient 全部缺席 → 无介质
   发布 → root-wait 永不可满足。规范修法=kit 自己的 RamBlock bindings（import 引脚指向原类，
   归档不再内嵌类副本）。
-- 下一工件 = **bundle v9（存储 bindings 轮）**，尚未构建；构建前需先生成 26C5035r 的原类地址表
-  （见 §6 项 1）。
+- 下一工件 = **bundle v9（存储 bindings 轮）**，**已构建+主机验证**，待上盘：
+  `<kit>/out/acer-sfa14-11/esp-2026-12-28d/`（kernel `2fd54a5a…` 两变体同值；provider 已改为
+  原始类 import 引脚，归档不再含 `IOBlockStorageDevice.o`；ADDENDUM 9；blob/toml 与 v8 相同）。
+  判定点=[plain]/[seed] 屏上 duplicate-class 与 0x8015/0x8017 级联行消失；[seed] NRB 行不变。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
   `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十二轮止）。
@@ -106,13 +108,15 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
-1. **存储语义源码闭环（主机侧，无需上板；A2 已于 v8 seed 轮达成，见 ADDENDUM 7）**：为何
-   prelink roots 之外还会出现 IOStorageFamily/IOBlockStorageDriver 的**运行时装载**并撞内建类
-   （0xdc00400a 级联）；root-wait personality（IOMedia/Content=Apple_HFS）应由哪条链满足；
-   抑制运行时 retry vs 接线 O1-O4 通道 B 适配类，先源码定案再动手。
-2. **A2/D4 已闭环**（v8 seed 轮：屏幕 `NRB seed_sha256` == 主机 `7028d78a…9dd43ab` 64/64；
-   seed 盘在内核里活着，缺的是其上的介质发布）。换轮仍守 staged.dbr 同 boot 重打包规则。
-3. **O1-O4**：RamBlock 通道 B 适配类接线（`scripts/build-s2b-staging.py`）。
+1. **存储 bindings v9 上板验证（主机实施已完毕=ADDENDUM 9）**：provider 归档去内嵌类副本、
+   改 import 引脚指向 prelinked IOStorageFamily 原类（引脚源=原始 mac17j kc 的 fileset 完整
+   kext symtab：sha 钉死+rebase 校验+函数体逐字节校验；BRANCH26 引脚=跳转垫片；43 引脚/2 垫片）。
+   两轮=[plain]+[seed]，判定点=duplicate-class 级联行消失、[seed] NRB 行不变（blob 未换）。
+2. **root 语义（owner 已定=选项 A）**：介质链在 v9 坐实后，v10 给 seed 条目加 `root=` 类
+   boot-arg 做显式挂根尝试（当前 seed=FAT32 Windows-ESP 窗口，预期"FAT 被拒"=端到端证据）；
+   真 root（APFS/内盘 NVMe）归 S2c 时代。A2/D4 与"内核起+seed 对比"两项已闭环（v8）。
+3. **O1-O4**：通道 B 适配类现降级为备选（介质链若 v9 成立，O1 匹配问题已由原类
+   IOBlockStorageDriver personality 解决）；仍需实机确认 attach 顺序与 O2 窗口存活。
 4. **R2b display fork**（LEGACY 翻 y 的归档脚本 fork）与 S2a USB（QcomDwc3）。
 5. **owner 家族复活**（source-storage provider 或 full verified probe）→ S2c。
 6. **R3+ 上游回报包**：kit 回退 AES 绑定按 profile 失配（本仓绑定器=可贴参考实现）；
@@ -120,7 +124,11 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
    prelinked 无 `__fips_hmacs` 创建步骤（本板 `-sectcreate` 预留）；RamBlock×非
    source-storage 强制 AES 闭包门（baseline.sh:223-226）判别轮无法关 AES；
    prelink 合并扩张 `__LINKEDIT` 覆盖链接器 veneer 岛（ADDENDUM 5；本仓绑定器发真函数
-   thunk=不依赖 veneer 的参考做法；同镜像 Libm 片段内部 7 点同族）。
+   thunk=不依赖 veneer 的参考做法；同镜像 Libm 片段内部 7 点同族）；
+   合并 bundle 的 per-kext Mach-O 头/symtab 与原始 fileset 不同源不可用（NEGATIVE_RESULTS 19），
+   且 26C5035r 的 IOBlockStorageDevice 二进制已偏离 Darwin-23 公共源（43 个函数体仅 1 个逐字节
+   相同）⇒ refer/ 源不可当类实现、kit 审计链钉 24A446；本仓 provider 的"原始 fileset symtab
+   引脚+rebase+逐字节校验"做法可贴参考（ADDENDUM 9）。
 7. 硬件证据队列：见 `docs/TODO_EVIDENCE.md`（Wi-Fi/蓝牙、I2C-HID、显示、USB）。
 
 ## 7. 给下一个 agent 的开场提示词（直接粘贴）
