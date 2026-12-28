@@ -129,6 +129,7 @@ def main():
         f'args = {json.dumps(kernel_args)}\n'
     ]
     if args.initrd is not None:
+        seed_args = (kernel_args + ' ' + str(board.get('payload', {}).get('seed_extra_args', ''))).strip()
         entries.append(
             '[[entry]]\n'
             'id = "seed"\n'
@@ -136,7 +137,7 @@ def main():
             'type = "xnu"\n'
             'path = "Payloads/kernel.macho"\n'
             'initrd = "Payloads/scratch-data.img"\n'
-            f'args = {json.dumps(kernel_args)}\n'
+            f'args = {json.dumps(seed_args)}\n'
         )
     entries.append(
         '[[entry]]\n'

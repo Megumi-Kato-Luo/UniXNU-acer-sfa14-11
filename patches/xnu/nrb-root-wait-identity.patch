@@ -1,0 +1,40 @@
+diff --git a/iokit/bsddev/IOKitBSDInit.cpp b/iokit/bsddev/IOKitBSDInit.cpp
+--- a/iokit/bsddev/IOKitBSDInit.cpp
++++ b/iokit/bsddev/IOKitBSDInit.cpp
+@@ -959,6 +959,36 @@
+ 			IOLog( "Waiting on %s\n", s->text());
+ 		}
+ 		s->release();
++	}
++
++	// acer-sfa14-11 device instrumentation (nrb-root-wait-identity): the RamBlock seed identity
++	// lives only in globals set by NativeRamBlock::start (upstream has no console line); print
++	// them once here, gated by boot-arg nrb-identity=1 (seed entry only), so the values land in
++	// the retained final screen of the root-wait window.
++	{
++		int nrb_identity = 0;
++		if (PE_parse_boot_argn("nrb-identity", &nrb_identity, sizeof(nrb_identity)) && nrb_identity) {
++			extern volatile uint32_t native_ram_block_ready;
++			extern volatile uint64_t native_ram_block_bytes;
++			extern volatile uint32_t native_ram_block_sparse;
++			extern volatile uint64_t native_ram_block_resident_bytes;
++			extern volatile uint64_t native_ram_block_seed_released;
++			extern volatile uint8_t native_ram_block_seed_sha256[32];
++			if (native_ram_block_ready) {
++				char hex[65];
++				static const char digits[] = "0123456789abcdef";
++				for (int i = 0; i < 32; i++) {
++					hex[2 * i] = digits[native_ram_block_seed_sha256[i] >> 4];
++					hex[2 * i + 1] = digits[native_ram_block_seed_sha256[i] & 0xf];
++				}
++				hex[64] = '\0';
++				IOLog("NRB seed_sha256=%s bytes=%llu sparse=%u resident=%llu released=%llu\n",
++				    hex, native_ram_block_bytes, native_ram_block_sparse,
++				    native_ram_block_resident_bytes, native_ram_block_seed_released);
++			} else {
++				IOLog("NRB identity absent: native_ram_block_ready=0 (start never completed)\n");
++			}
++		}
+ 	}
+ 
+ 	char namep[8];

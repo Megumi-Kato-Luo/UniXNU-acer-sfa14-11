@@ -15,21 +15,22 @@ IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②�
 
 ## 0. 工件（主机已产出并验证；v7 目录 `out/acer-sfa14-11/esp-2026-12-28b/`）
 
-本节工件为 **v7**=根因④修复轮：kernel 重链（本仓绑定器改发**跳转垫片**：被 BRANCH26 引用的 IOAESAccelerator
-引脚不再是 extern-absolute，避免 ld64 veneer 被合并器 __LINKEDIT 吞掉；ADDENDUM 5）；ADT 与 v6 同源
-（含 `crypto-hash-method="sha2-384"`，random-seed 每次必然不同）。v6=esp-2026-12-28 已实跑：根因③消失、
-XNU 到达 `09 BSD entry`（ADDENDUM 5）。
+本节工件为 **v8**=A2 仪表化轮：kernel 重链（新设备补丁 `patches/xnu/nrb-root-wait-identity.patch`
+在 root-wait 打印 NativeRamBlock 全局身份；boot-arg `nrb-identity=1` 仅 seed 条目携带，
+unixnu.toml 相应变化）；ADT 语义与 v6/v7 相同（`crypto-hash-method="sha2-384"` 在位，
+random-seed 必然轮换）。v7=esp-2026-12-28b 已实跑两轮：根因④消失、[plain] 无 panic 到达
+root 等待；seed 观察轮（无仪表化，故屏上无 NRB 行=符合源码事实）。
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
 | `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519`（不变） |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd`（不变） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `36e7c6a7e65157781fdbf29fa6c62859110c1e549a6eefb66f56a78f574aa5ca`（=kernel.macho） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `3669a66dee37c445c2e44038f80d79561705a191b208c25318bb8888236c864d` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `36e7c6a7e65157781fdbf29fa6c62859110c1e549a6eefb66f56a78f574aa5ca` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `5cefa1633013b67ef430efc335da5cf9b524c61a3ca23d8fd101fc00ad2c93d3` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `ada63a9076ae872ed18c184b2c578840c91024a2d2bbba90a81df0125dcc2214`（=kernel.macho） |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `9919209349634a3e90a52214c3e094bf0b925515bd5c1084e74df5119e41b30e` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `ada63a9076ae872ed18c184b2c578840c91024a2d2bbba90a81df0125dcc2214` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `8505138f39d14490c2e5cc87ea3c1f286f3b11dd850c642f85d1823496afb510` |
 | `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493`（不变） |
-| `esp/EFI/UniXNU/unixnu.toml` | 1,106 | `14c490e5b73ce86b60c801e5066ea0b842a31b4caf775f0c5a09f4d484b386ca`（不变） |
+| `esp/EFI/UniXNU/unixnu.toml` | 1,121 | `ceac3981639e8c4fd6e7c78bb94cb0fac6319a667928172978a77141c282e642`（seed 条目 args +`nrb-identity=1`） |
 
 注意（2026-12-28 换机审计）：ADT 每次打包注入新的 `/chosen/random-seed`（kit devicetree.py:343
 `os.urandom(256)`），**ADT sha256 跨打包不可复现**；打包比对锚点=尺寸+非-ADT 件哈希+`cmp -l` 差异块定位。
@@ -87,10 +88,16 @@ bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=
 
 - A1：屏幕出现内核文本（DarwinBoot→XNU 交接 + 控制台通路成立）。默认条目 `xnu [plain]`
   不带 initrd、ADT 无 PackedRAMDisk 槽——把"存储驱动是否惹祸"从内核启动里隔离出来。
-- A2（选 `seed` 条目时）：内核打印 `native_ram_block_seed_sha256`（或等价 NativeRamBlock
-  身份行）——与主机对捆绑内 `scratch-data.img` 算出的
-  `7028d78a…9dd43ab`（本 bundle 同世代，见 §0）逐字符一致 ⇒ D4 的"两侧同 boot 闭环"完成。
-  注意跨 boot 规则：换任何一轮开机都必须连同新写的 staged.dbr 重新打包，旧 blob 哈希不可复用。
+- A2（选 `seed` 条目时，v8 起有仪表化）：**更正（[S] 级源码闭环，2026-12-28）**：上游
+  `NativeRamBlock::start()` 只把身份写进全局量（`native_ram_block_seed_sha256/bytes/sparse/
+  resident/released/ready`），**不打印任何屏上行**——早期版本的"A2=看屏身份行"预期误用了
+  S2b 轮 staging app 的屏幕合同。v8 起由本板补丁 `patches/xnu/nrb-root-wait-identity.patch`
+  在 root-wait 打印 `NRB seed_sha256=<64hex> bytes=… sparse=… resident=… released=…`
+  （boot-arg `nrb-identity=1` 门控，仅 seed 条目携带；无 identity 时打印
+  `NRB identity absent: ready=0`）。该行打在 root-wait 窗口末端，**断电前停在末屏可拍**
+  （v7 实测：root-wait 后滚动即停，OSX-arm64 无周期 "Still waiting"）。屏上与主机对
+  bundle 内 `scratch-data.img` 算出的 `7028d78a…9dd43ab`（§0）逐字符一致 ⇒ D4 两侧同
+  boot 闭环完成。跨 boot 规则不变：换任何一轮开机必须连同新回传 staged.dbr 重打包。
 - 若卡在 A1 之前（无内核文本）：先回退 native-only 变体重跑（替换 `kernel.macho` 即可，
   ADT 不变）；仍黑屏则用 `S2BSTAGE.EFI` 链回 S2b 轮并拍照记录最后状态。
 
