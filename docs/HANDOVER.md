@@ -28,9 +28,10 @@
   （esr 0x8600000f；ADDENDUM 5；v6 实机触发于 `09 BSD entry`）。本仓绑定器改发真函数垫片
   （BRANCH26 引脚=真 thunk；地址类引脚保持 .set）；**v7 [plain] 实机确认站点消失**：全程
   无 panic，终态=预期内 mountroot 等待风暴（ADDENDUM 6）。
-- 当前待上盘工件 = **bundle v7**：`<kit>/out/acer-sfa14-11/esp-2026-12-28b/`，哈希表见
-  runbook §0（kernel `36e7c6a7…` 两变体同值；ADT `5cefa163…`/`3669a66d…`；
-  DarwinBoot/BOOTAA64/blob/toml 与 v2 以来不变）。
+- 当前待上盘工件 = **bundle v8**：`<kit>/out/acer-sfa14-11/esp-2026-12-28c/`，哈希表见
+  runbook §0（kernel `ada63a90…` 两变体同值；ADT `8505138f…`/`99192093…`；
+  toml `ceac3981…`（seed 条目带 `nrb-identity=1` A2 仪表化门）；
+  DarwinBoot/BOOTAA64/blob 与 v2 以来不变）。
 - 内核启动最深事实：bsd_init 已到达（`09 BSD entry`；v6 实机），存储栈已在起（屏显
   IOSkywalkFamily/IOStorageFamily 重复类告警=现代 XNU 已并入基座内核的既有事实）；
   mountroot 与 NativeAES KAYT 实跑仍未证（等 v7 轮）。
