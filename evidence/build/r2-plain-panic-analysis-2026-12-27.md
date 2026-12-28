@@ -491,3 +491,86 @@ Decisive line (one line, wrapped across two zoom crops with 6+ chars of overlap)
 Transcription discipline note: every claim here comes from the 8192x6144 original; the chat thumbnails of
 the SAME round produced three misreads (0x8e..., Apple_EXT2, resident=229376 vs 29556736) - archived as
 evidence that downscaled previews must never feed the record.
+
+# ADDENDUM 8 (2026-12-28, host): storage semantics CLOSED - the duplicate class is OURS, the canonical fix is the kit's own RamBlock bindings
+
+No new board round needed for this one; everything below is host evidence against the booted v8 image.
+
+## Error family fully decoded (fixes our own sub-domain arithmetic)
+
+err_system(0x37)=0xdc000000 and err_sub(x)=x<<14 (NOT <<16; libsyscall/mach/err_libkern.sub +
+OSReturn.h/OSKextLib.h). So the settled v7/v8 codes decode exactly:
+  0xdc00400a = kOSMetaClassDuplicateClass   (sub 1 = 0x4000, code 10)
+  0xdc008015 = kOSKextReturnDependencyLoadFailed (sub 2 = 0x8000, code 0x15)
+  0xdc008017 = kOSKextReturnStartStopFailed      (sub 2, code 0x17)
+  0xdc000015 = NO such code (sub 0 has only code 1) - that band reading of ours was a mis-decode
+  of 0x8015; the on-screen family is {0xdc00400a, 0xdc008015, 0xdc008017}.
+
+## The cascade, closed at source level
+
+1. Our booted image PRELINK_INFO maps 91 kexts, com.apple.iokit.IOStorageFamily among them
+   (vm 0xfffffff007b34120, size 0x38b5e, kmod info present, OSBundleRequired=Local-Root), together
+   with apfs, hfs, DiskImages(+UDIF/KernelBacked), IOSCSIBlockCommandsDevice, IOUSBMassStorageDriver.
+   So there is no "runtime reload of a missing kext" - it is the START of an already-mapped
+   prelinked kext that fails.
+2. The failure is a name collision against OUR kernel: scripts/build-s2b-staging.py (our provider,
+   lines 136-163) deliberately compiles refer/IOStorageFamily/IOBlockStorageDevice.cpp (unmodified
+   Darwin 23 public source) into libRamBlock.a; baseline.sh:759 force_loads that archive into
+   __kernel__ (non-virtio branch). Both sides therefore define class IOBlockStorageDevice.
+3. OSMetaClass.cpp:895-911: on XNU_TARGET_OS_OSX (this profile) a duplicate is LOGGED and
+   result=kOSMetaClassDuplicateClass; the registering kext's whole class list ROLLS BACK
+   ("Bail if we didn't go through the entire list"). __kernel__ registered first, so IOStorageFamily
+   loses everything: IOStorage/IOMedia/IOBlockStorageDriver/all schemes/IOMediaBSDClient never
+   exist. Dependents then die with 0x8015/0x8017. No IOMedia is ever published => the root-wait
+   dict can never match. IOSetRecoveryBoot at the 60 s timeout (nvram write, ADDENDUM 7) ends it.
+   The NativeRamBlock class itself survives (it is __kernel__-owned) - that is why the A2 NRB line
+   printed while root stayed unsatisfiable.
+4. The catalog side is fine: IOStorageFamily's personalities ARE in PRELINK_INFO
+   (IOBlockStorageDriver provider=IOBlockStorageDevice, GPT/Apple/FDisk schemes on IOMedia,
+   IOMediaBSDClient at score 30000). If the kext starts, IOBlockStorageDriver attaches to our
+   NativeRamBlock, media publishes, /dev nodes appear. Nothing else is missing above the seed.
+
+## Seed blob truth (new [W] fact about our own initrd)
+
+scratch-data.img is the kit DBRDISK1 packed format (drivers/RamBlock/SparseDisk.h: magic, ver 1,
+4096-block, 9 extents, logical 33554432). Expanded on the host, the 32 MiB LOGICAL disk is a
+FAT32 superfloppy containing a Windows boot-manager ESP copy (BOOTMGFW.EFI, BCD, FONTS, 24 language
+dirs) - the S2b round's staged window came from the board's internal disk ESP. hdiutil rejects it
+(not UDIF). Consequence: this seed is identity material (A2/D4 - closed), it can NEVER satisfy
+Content=Apple_HFS; "RamBlock root" (defconfig R2 goal) needs a root-appropriate seed or a
+different root decision - open board decision, not a defect.
+
+## Decision: adopt the canonical kit RamBlock binding (drop our embedded IOBlockStorageDevice.o)
+
+scripts/build-virtio-mmio-bindings.py --component RamBlock is the kit's canonical path ("Bind the
+concrete block driver to the qualified original ordinary iOS class", accepts NativeRamBlock
+directly): NativeRamBlock.o keeps IOBlockStorageDevice imports UNDEFINED, an original-bindings.S
+(.globl+.set absolute vmaddrs: methods, ctor C2, D2, gMetaClass, __ZTV) satisfies the link, and the
+archive = NativeRamBlock.o + original-bindings.o with NO embedded family copy. Then IOStorageFamily
+starts normally, registers the whole family, its own personality binds IOBlockStorageDriver to our
+device, and IOMedia/BSD clients exist. dizi-rchen14b device record proves this exact route boots
+("NativeRamBlock bindings, KDK-free bindings", RamBlock seed served, launchd, Data mount).
+Our board provider must merge that pattern: keep rbwin/rbdesc/RamBlockWindows/sha256 members,
+replace IOBlockStorageDevice.o with original-bindings.o.
+
+## Blocker for v9 (honest): the address table is NOT in our tree
+
+bindings come from build/storage-abi/interface-audit.json, which audit-storage-interface.py produces
+only against its pinned qualification chain (candidate build/xnu-prelink/native-apfs-load-positive
+.macho+.json, original_sha256 f18b4df8... = the 24A446 iOS chain, plus gdb-stop live snapshots) -
+none of it exists in our tree, and the pins are 24A446-specific, not 26C5035r. Two host routes:
+(a) reproduce the kit candidate pipeline against our pinned 26C5035r kernelcache
+(out/ipsw/26C5035r/kernelcache.decompressed exists on the host) - kit-qualification shape work;
+(b) board-side derivation from OUR booted image, same precedent as our AES pins: locate the class
+vtable inside the kext __DATA_CONST by structure scan (16-byte head + 190 in-range pointers; the
+Darwin-23 refer source gives the slot order and 14 pure-virtual positions) and match the few
+non-virtual direct-call imports (super::start etc.) by code-identity against our own refer compile.
+Both are deterministic host work; (b) is board-level and stays [W]-marked until the v9 screen shows
+the cascade lines GONE (same proof shape as root causes 1-4).
+
+## Method negatives recorded (see NEGATIVE_RESULTS entry 19)
+
+- The merged bundle's per-kext Mach-O LC_SYMTAB is NOT usable for address recovery (symoff/stroff
+  bases give ASCII garbage in every candidate base; the module's 1477-entry table contains no
+  IOBlockStorageDevice name; the outer image has no LC_SYMTAB at all). Do not plan symbol-table
+  based bindings against the bundle; scan by structure/code identity.

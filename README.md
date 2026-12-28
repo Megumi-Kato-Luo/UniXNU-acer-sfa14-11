@@ -10,8 +10,10 @@ https://github.com/UniXNU/UniXNU ）完成；方法见 https://unixnu.com/zh/ �
 `interrupts`→已删属性，v5 实机确认消失并首达 bsd_init `04 MAC policy init`；③ADT 缺
 `crypto-hash-method`→`[adt.chosen.string]` 注入，v6 实机确认消失并首达 `09 BSD entry`；
 ④ veneer 岛被 `__LINKEDIT` 吞→绑定器发跳转垫片，v7 [plain] 实机确认消失（无 panic，到达
-root 等待窗口=预期内终态）。待跑= **bundle v8 的 seed 轮（A2/D4，屏幕打印已仪表化）**
-（`../UniXNU/out/acer-sfa14-11/esp-2026-12-28c/`，哈希表见 `docs/R2_KERNEL_RUNBOOK.md` §0）。
+root 等待窗口=预期内终态）。**bundle v8 seed 轮已实跑：A2/D4 闭环达成**（屏幕 NRB 身份行与
+主机 64/64 全等，ADDENDUM 7）。存储级联已主机定案（ADDENDUM 8：撞类源=本板 provider 嵌入的
+IOBlockStorageDevice.o；修法=kit 规范 RamBlock 绑定引脚）。待做= **bundle v9（存储 bindings 轮）**
++ root-seed owner 决策。
 **换机/换 agent 从 `docs/HANDOVER.md` 入场**（状态快照、迁移清单、命令、队列、开场提示词）。
 
 Language: 简体中文 | [English](en/README.md)（早期文档镜像，内容落后于 zh）

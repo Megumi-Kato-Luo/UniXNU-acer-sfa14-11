@@ -28,13 +28,19 @@
   （esr 0x8600000f；ADDENDUM 5；v6 实机触发于 `09 BSD entry`）。本仓绑定器改发真函数垫片
   （BRANCH26 引脚=真 thunk；地址类引脚保持 .set）；**v7 [plain] 实机确认站点消失**：全程
   无 panic，终态=预期内 mountroot 等待风暴（ADDENDUM 6）。
-- 当前待上盘工件 = **bundle v8**：`<kit>/out/acer-sfa14-11/esp-2026-12-28c/`，哈希表见
-  runbook §0（kernel `ada63a90…` 两变体同值；ADT `8505138f…`/`99192093…`；
-  toml `ceac3981…`（seed 条目带 `nrb-identity=1` A2 仪表化门）；
-  DarwinBoot/BOOTAA64/blob 与 v2 以来不变）。
-- 内核启动最深事实：bsd_init 已到达（`09 BSD entry`；v6 实机），存储栈已在起（屏显
-  IOSkywalkFamily/IOStorageFamily 重复类告警=现代 XNU 已并入基座内核的既有事实）；
-  mountroot 与 NativeAES KAYT 实跑仍未证（等 v7 轮）。
+- **A2/D4 已实机闭环**（bundle v8 seed 轮，2026-12-28）：末屏 `NRB
+  seed_sha256=7028d78a01fcd65ac4b7d22e18313136be67d2d2914ef3e7f7565ed6e9dd43ab
+  bytes=33554432 sparse=1 resident=29556736` 与主机对 bundle 内 blob 的身份 64/64 全等
+  （ADDENDUM 7）。v8 两变体哈希表见 runbook §0（kernel `ada63a90…`；ADT
+  `8505138f…`/`99192093…`；toml `ceac3981…`）。
+- 存储级联根因已主机定案（ADDENDUM 8）：`0xdc00400a=kOSMetaClassDuplicateClass`——**撞的是
+  我们自己**：provider 把 refer/ 的 `IOBlockStorageDevice.cpp` 编进 `libRamBlock.a`（force_load
+  入 `__kernel__`），与 prelinked IOStorageFamily 同名类互斥；OSX 分支=记日志+回滚该 kext 全部
+  类表（不 panic）→ IOStorage/IOMedia/IOBlockStorageDriver/scheme/BSDClient 全部缺席 → 无介质
+  发布 → root-wait 永不可满足。规范修法=kit 自己的 RamBlock bindings（import 引脚指向原类，
+  归档不再内嵌类副本）。
+- 下一工件 = **bundle v9（存储 bindings 轮）**，尚未构建；构建前需先生成 26C5035r 的原类地址表
+  （见 §6 项 1）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
   `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十二轮止）。
@@ -152,6 +158,8 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 | --- | --- |
 | fileset entry 字段 | Apple kc 与 kit 镜像里都存 **vm**（减 0xfffffff007004000=文件偏移）；entry_id 位置 kc=cmd+32、kit=cmd+24 |
 | nlist type | 内层 kext symtab 多为 n_type=0xf，过滤只排 UNDF/stab，别要求 N_SECT |
+| OSReturn 子域 | `err_system(0x37)=0xdc000000`，`err_sub(x)=x<<14`（不是 <<16）：metaclass 类错=0xdc004xxx、kext 类错=0xdc008xxx（OSReturn.h/OSKextLib.h/err_libkern.sub；ADDENDUM 8 码表） |
+| merged 镜像 symtab | bundle 里 per-kext LC_SYMTAB 的 symoff/stroff 基址在三种解释下都是垃圾、外层无 LC_SYMTAB ⇒ 取原类地址不能走符号表，只有 kit 审计 JSON 或结构扫描（NEGATIVE_RESULTS 19） |
 | lr/x8 形态 | arm64e 签名指针：只信低位，去 PAC 后再符号化 |
 | RamBlock×AES | baseline.sh:223-226 强制 AES 闭包，`NATIVE_AES=n` 判别轮在 RamBlock 下不可行 |
 | prng glue | prelinked 下 OSKext 引用悬空，本板 stage1-stubs 提供 original()=NULL glue |

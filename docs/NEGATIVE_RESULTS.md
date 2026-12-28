@@ -177,3 +177,11 @@
 - 观测：首轮把 nonce 告警行转写成 `[apfs]:disk0p2: magic/signature(): Failed to read nonce slot data: 2`——而镜像里 `[apfs]`、`disk0p`、`magic/signature` **均不存在**；真行为 `AppleImage4: magazine[clr|cptrx1|pdmg]: failed to read nonce slot data: 2`（模板 5167547）。同轮还错读 `B4→04`（stage 标签）、`0.097→16.609`（时间戳）、`100→108`（slot count）、`BNW→BANK`。全部在入档前被主机比对拦截。
 - 结论边界：这不是设备事实而是**转写负结果**；经验性熟悉词（APFS/disk0p2 是这条链路的"合理嫌疑人"）会主动污染小字 OCR，比 0↔8 类形近错更危险，因为它生成的行"看起来能自证因果"。
 - 重测：规则本身已固化（照片行级转写必过镜像成员检查+放大重读）；若未来屏幕文本来自**不在本镜像内**的组件（stage1/DarwinBoot 日志），成员检查要对该组件二进制做，不能只查 kernel。
+
+## 19. 合并镜像里 kext 自带 LC_SYMTAB 不可用，取不到原类符号地址（2026-12-28 第六十四轮，主机存储语义闭环）
+
+- 目标：为"NativeRamBlock 绑定到 prelinked IOStorageFamily 的原类"（kit 规范 RamBlock bindings）尝试直接从已启动 bundle（kernel.macho ada63a90）的符号表提取 `IOBlockStorageDevice` 全部方法地址。
+- 方法：解析 IOStorageFamily 自身 Mach-O 头（file 0xb30120）的 LC_SYMTAB（nsym=1477, strsz≈17.5 MB），对 symoff/stroff 三种基（命令相对/文件绝对/头相对）逐一解析 nlist；再按 needle（strtab 中确有其串的 mangled 名）反查引用；外层镜像同时扫 LC_SYMTAB。
+- 观测：三种基下 n_type 全是 ASCII 垃圾字节；1477 条里 `IOBlockStorageDevice` 命中 0；strtab 内 needle 存在（0x7dbc015，外层 __LINKEDIT）但整个 symtab 区间无引用它的有效 nlist；外层镜像根本没有 LC_SYMTAB（97 个 load command 里无 cmd 0x2）。
+- 边界：这只判定 **bundle 内** 的 per-kext symtab 不可作为地址来源（kit 生产 kernelcache 剥离 + 我们 binder 的 __LINKEDIT 重排），不判定 26C5035r 原始 kernelcache 本身（那是 out/ipsw/26C5035r/kernelcache.decompressed，未测）。
+- 重测：地址改由两条确定性路线取：(a) kit 审计链（audit-storage-interface.py，需对本 OS 重生成 candidate+plan，含 gdb-stop 快照，R3 形状）；(b) 板侧结构扫描（kext __DATA_CONST 里 16B 头+190 个区间内指针的 vtable 形状 + refer/ 编译件代码身份匹配少量直接调用点）。重测即按 (b) 落地时校验 v9 屏上级联行消失。

@@ -138,3 +138,16 @@ bundle 内保留：v2=esp-2026-12-27、v3=esp-2026-12-27b（0052d3ec…）、v4=
   apfs/AppleARMPlatform/IOUSBHostFamily/IOUSBMassStorageDriver 连坐（0xdc00400a/0xdc000017/0xdc000015）、
   root 等待 `Waiting on <dict IOProviderClass=IOMedia, Content=Apple_HFS…>`——[plain] 无 initrd 时
   即预期内终态（ADDENDUM 6；同轮更正 v6 里 0x8e… 系误读，真码族=0xdc…）。
+
+- v7/v8 后存储语义主机闭环（ADDENDUM 8，无需上板）：错误码族终版解码
+  `0xdc00400a=kOSMetaClassDuplicateClass`、`0xdc008015=kOSKextReturnDependencyLoadFailed`、
+  `0xdc008017=kOSKextReturnStartStopFailed`（`err_sub(x)=x<<14`；先前"0xdc000015/017"写法系
+  子域 nibble 误读）。机制定案=provider 把 refer/ 的 IOBlockStorageDevice.cpp 编入
+  `libRamBlock.a`（force_load 进 `__kernel__`），与 prelinked IOStorageFamily 撞名；OSX 分支
+  记日志并回滚该 kext 全部类表 → 介质发布链全灭 → root-wait 永不可满足。修法=kit 规范
+  RamBlock bindings（`build-virtio-mmio-bindings.py --component RamBlock`：import 引脚指向原类，
+  归档不再内嵌类副本；dizi-rchen14b 先例）。v9 前置=26C5035r 原类地址表（kit 审计链钉 24A446，
+  bundle 内 per-kext symtab 不可用=NEGATIVE_RESULTS 19；改结构扫描+代码身份匹配，板级 [W]）。
+  seed blob 内容事实（[W]）：DBRDISK1 逻辑 32 MiB=FAT32 superfloppy（Windows BOOTMGFW ESP 窗口，
+  S2b 轮从内盘采回）=身份材料，**永远不可能满足 Content=Apple_HFS**；R2"RamBlock 根"的
+  root-seed 选择属 owner 决策项（见 HANDOVER §6 项 2）。
