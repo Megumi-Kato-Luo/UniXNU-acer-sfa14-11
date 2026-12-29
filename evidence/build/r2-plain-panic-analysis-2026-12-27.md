@@ -891,3 +891,36 @@ mission - kernel boots, storage/media chain, seed identity closure (A2/D4), root
 - is COMPLETE. Known remaining same-family latent item (untouched): AES binder .set pins
 referenced from NativeAES vtable slots; fix = same thunk pattern plus a vtable audit gate
 if we proceed there.
+
+# ADDENDUM 14 (2026-12-29, round 70 artifact): the AES binder's LAST same-family landmine
+# found by host audit and defused - every function pin now a kernel-local thunk
+
+Host audit against the shipped v12 kernel (before any board run): __ZTV9NativeAES slots
+272..284 vs the pinned 27.3 binary __ZTV16IOAESAccelerator (285 slots; family virtuals at
+272-284). Six slots resolve through chained entries to NativeAES overrides/pin thunks, but
+EIGHT slots (277..284 = performAESQuantum, completeAESQuantum, performImmediateAES,
+disableHardwareKey, createSpecialKeys, _queueLocked, _startCommand, _completeAES) held
+RAW UNSIGNED qwords (0xfffffff00a9d5390 etc.) = the exact root-cause-(5) shape from v9:
+extern-absolute .set pins dropped straight into vtable __DATA_CONST slots. Any IOKit
+virtual dispatch to an un-overridden base method (corecrypto wrapping IOAESAccelerator
+work-loop paths, callPlatformFunction users) would have BPI-panicked the same way
+IOService::probeCandidates did in v9. It simply had not been exercised yet: the storage
+fixes deepened boot past the AES consumers.
+
+Fix (bundle v13 = esp-2026-12-29d): scripts/build-acer-sfa14-11-software-aes-bindings.py
+now thunks EVERY function pin (21/22; only IOAESAccelerator::gMetaClass stays absolute
+.set), identical to the device-proven storage pattern. bindings.json records
+thunked_pins/absolute_data_pins. Kit header check: drivers/SoftwareAES/OriginalAESABI.h is
+already binary-qualified (IOCryptoAccelerator chain, 13 family virtuals in binary order,
+size static_asserts; NATIVE_AES_DARWIN26 only restyles getAlgorithmName - slot count
+identical either way), so no header qualification was needed on this side.
+
+Permanent gates (run against any built kernel.macho; both PASS on v13 2c5cd052):
+  scripts/check-nrb-vtable.py  - 50 IOBlockStorageDevice slots aligned, storage side
+  scripts/check-aes-vtable.py  - 13 IOAESAccelerator slots aligned AND no raw (non-chained)
+                                 vtable qwords
+Baseline sanity: check-aes-vtable.py correctly FAILS on the v12 image (8 raw-pin slots).
+
+Kernel v13 = 2c5cd0527ccb4590468adecfe68135961d1187ddde999659d08e28620d5e6a76; toml unchanged
+from v12 (rd=disk0 kept on the seed entry); blob 7faf0a89 unchanged. Bundle flashed with 8/8
+on-disk verification.
