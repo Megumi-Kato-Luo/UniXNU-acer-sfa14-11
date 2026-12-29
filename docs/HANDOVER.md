@@ -51,10 +51,12 @@
    签名指针（x8 base=0xc32ce48 精确对上）→PAC 炸；根因=feed 头 `#if TARGET_OS_OSX` 门控的
    4 个虚拟在 iOS triple 编译下缺席，我们类 vtable 比二进制类少 4 槽逐段漂移（逐槽审计+
    照片转写见 ADDENDUM 11；两张 v10 照片 sha 同文）。
- - 修复已实施=**bundle v11（已构建+主机验证，待上盘）**：`<kit>/out/acer-sfa14-11/esp-2026-12-29b/`
-   （kernel `8b4f26ef…`；kit `prepare-storage-headers.py` 资格化 4 门强制打开，47 引脚/45 垫片/
-   2 数据引脚；新永久闸门 `scripts/check-nrb-vtable.py` 在 v11 PASS：50 槽与二进制逐一对齐。
-   判定点=[seed] 不再出现任何 `XNU PANIC`；介质链 attach→handleStart 通过；root-wait 属预期）。
+ - **v11 已实跑两轮全部通过（2026-12-29）：两屏零 `XNU PANIC`**（照片先哈希入仓：SEED
+   `0b339f24…`、PLAIN `4195cd2e…`）。根因⑥修复实机坐实：IOBlockStorageDriver 对 NativeRamBlock
+   完成 attach+start（handleStart 认证通过），[seed] 出现完整 NRB 发布行（seed_sha256=7028d78a…
+   bytes=33554432 sparse=1 resident=29556736 released=0，与主机恒等逐字符一致），root-wait dict
+   打印=Apple_HFS/IOMedia。**R2 存储/介质链里程碑（owner 选项 A）就此实机闭环**（ADDENDUM 12）。
+   下一工件=**v12**：给 seed 条目加显式 `root=` 挂根尝试（预期 FAT 被拒=端到端证据）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
   `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十二轮止）。
@@ -120,11 +122,9 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
- 1. **介质链收官（v9 级联消失坐实→v10 根因⑤消失坐实+根因⑥暴露→v11 待上板）**：v11=
-    storage 头 4 个 `TARGET_OS_OSX` 门控资格化后重建（47 引脚；`check-nrb-vtable.py` 主机
-    闸门 PASS）。重跑 [plain]+[seed]，判定点=**任何屏上不再出现 `XNU PANIC`**；[seed] 应到
-    handleStart 通过→root-wait 终态（NRB 行此时才可能出，`released=0`）。若 panic 再移到
-    更深站点=下一根因（AES 绑定器 vtable `.set` 引脚=已知同族潜伏项）。
+ 1. **介质链收官：已达成（v11 两轮零 panic；handleStart 通过；NRB 发布行 released=0；
+    见 ADDENDUM 12）**。本区无遗留判定；AES 绑定器 vtable `.set` 引脚=同族潜伏项仍待
+    （介质链已闭环，可以在 root= 轮之后处理）。
  2. **root 语义（owner 已定=选项 A）**：介质链在实机坐实后，下一版给 seed 条目加 `root=` 类
     boot-arg 做显式挂根尝试（当前 seed=FAT32 Windows-ESP 窗口，预期"FAT 被拒"=端到端证据）；
     真 root（APFS/内盘 NVMe）归 S2c 时代。A2/D4 与"内核起+seed 对比"两项已闭环（v8）。

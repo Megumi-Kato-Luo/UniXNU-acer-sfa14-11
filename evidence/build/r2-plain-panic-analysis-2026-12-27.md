@@ -776,3 +776,55 @@ Same-family latent items (recorded, NOT touched this round): (1) the AES binder 
 .set-pins IOAESAccelerator symbols referenced from NativeAES vtable slots; (2)
 IOBlockStorageDriver.h (12 TARGET_OS_OSX mentions) and IOStorage.h (14) carry the same gate
 family - any future subclass of those classes must be audited the same way.
+
+# ADDENDUM 12 (2026-12-29, v11 board rounds): NO PANIC IN EITHER MODE - the
+# storage/media chain is DEVICE-PROVEN END TO END (R2 storage milestone, option A)
+
+Photos (hashed BEFORE analysis): evidence/raw/R2_V11_SEED_END_2026-12-29.jpg sha
+0b339f244e30f3354f05ecfdb844ba296c0f1cf895b3625d74290ecdbbdbb091 and
+evidence/raw/R2_V11_PLAIN_END_2026-12-29.jpg sha 4195cd2ec32ddc18da397eff79933e4b78bbda1f3aab0d0817930f265c082dc3
+(4096x3072; the seed photo carries the NRB line and was presented first). Bundle =
+esp-2026-12-29b (kernel 8b4f26ef, binary-ABI-qualified headers, 47 pins/45 thunks).
+
+BOTH screens are the deepest non-panicking boots of the project. Zero XNU PANIC lines;
+scroll ends at "...mbinit: done [96 MB total pool size, (64/32 split)]", "New aio
+workqueue implementation selected", "dli_init: Waiting ...", "dli_init: All the created
+dli kernel threads have been scheduled at least once, Proceeding." Root cause (6) fix is
+device-proven: IOBlockStorageDriver::handleStart passed its reportRemovability blraa and
+the driver attach/start completed.
+
+SEED carries the whole chain:
+  - root-wait dict printout (our nrb-root-wait-identity instrumentation):
+    Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOMedia</string>
+    <key>Content</key><string ID="2">Apple_HFS</string></dict>
+  - the NRB publication line, matching the host-side expected identity EXACTLY (blob
+    unchanged since v2): NRB seed_sha256=7028d78a01fcd65ac4b7d22e18313136be67d2d2914ef3e7f7565ed6e9dd43ab
+    bytes=33554432 sparse=1 resident=29556736 released=0
+    (image template NRB seed_sha256=%s bytes=%llu sparse=%u resident=%llu released=%u at
+    file 2998745; the released=%u fix from round 65 now displays a clean 0).
+  - deeper than ever before: apfs_module_start:3369: load: com.apple.filesystems.apfs,
+    v3200.60.7, apfs-3200.60.7, 2026-10-30 / apfs_module_start:3404: setting max link-id
+    cache size to: 12 / ktriage_register_subsystem_strings: set subsystem 7 strings /
+    AppleImage4 magazine lines (30) / nvram sync events ret=e00002d8 / ASP security policy
+    loaded / apfs_sysctl_register:1328 done / ACM + AppleCredentialManager KEI started /
+    CoreAnalyticsHub start completed / subsystem 8 strings.
+Every transcribed line was host-audited as a member of the booted 8b4f26ef image
+(seed_sha256 template 2998745, No _nvramController 2963303, NVRAMCHR 968503, magazine
+strings 5167831/5160664, NVRAM pointer initialized 7298524, recovery key 7298588,
+apfs_module_start 13777349, 2026-10-30 7345421, link-id cache 13777409, acm_root_pivot
+124052880, getSEPEndpoint 3883039, aio workqueue 749806, functions with xnu 939660).
+Low-res misreads retracted and corrected against full-res bands:
+  "No jun CoreCreator!"          -> IONVRAMCHRHandler.cpp:serializeVariables:633 - No _nvramController
+  "applearmvirtualcable ... 0x2d0" -> IONVRAMCHRHandler.cpp:sync:928 - serializeVariables failed, ret=0xe00002d8
+  "MBR: No recovery key unit"    -> ASP: No recovery key set
+  "skip attaching kdm to IOKernel legacy TZ mode" -> skip attaching fsw to lo0 using legacy TX model
+  "getSEPDevice"                 -> getSEPEndpoint
+PLAIN shows the same boot minus the NRB publication line (no seed boot-args, so no seed
+store attach), proving the NRB seed publication is boot-mode-gated, not ambient.
+
+R2 storage/media milestone (owner option A) is now [W]-device-proven: prelinked
+IOStorageFamily starts, its IOBlockStorageDriver personality attaches AND starts on our
+NativeRamBlock (handleStart authenticated), and NRB publishes the pinned seed media with
+the host-known identity; released=0. The only remaining planned R2 storage item is the
+explicit root= mount attempt (v12, next round). Six root causes closed; five device-proven
+fixed across v4/v5/v6/v7/v10/v11 (v10 = fix of 5, v11 = fix of 6).

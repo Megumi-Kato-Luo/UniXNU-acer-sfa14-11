@@ -15,7 +15,7 @@ IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②�
 
 ## 0. 工件（主机已产出并验证；当前=v11 目录 `out/acer-sfa14-11/esp-2026-12-29b/`）
 
-本节工件为 **v11**=ABI 资格化轮（ADDENDUM 11：v10 实机证明根因⑤修复**生效**（[plain] 无 panic、
+本节工件为 **v11**=ABI 资格化轮，**已实跑两轮全部通过（2026-12-29，ADDENDUM 12：两屏零 panic，[seed] NRB 行 `released=0` 与主机恒等一致=介质链实机闭环）**（ADDENDUM 11：v10 实机证明根因⑤修复**生效**（[plain] 无 panic、
 IOKit 抵达并启动 IOBlockStorageDriver），[seed] 新 panic=**根因⑥**：feed 公共存储头里
 `#if TARGET_OS_OSX` 门控的 4 个虚拟（doLockUnlockMedia/reportLockability/reportPollRequirements/
 doDiscard）在 iOS triple 编译下缺席，我们类 vtable 与 27.3 二进制类逐槽漂移 −1..−4，
