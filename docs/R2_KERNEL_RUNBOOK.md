@@ -15,7 +15,7 @@ IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②�
 
 ## 0. 工件（主机已产出并验证；当前=v13 目录 `out/acer-sfa14-11/esp-2026-12-29d/`）
 
-本节工件为 **v13**=AES 同族地雷拆除轮（ADDENDUM 14：主机审计在 v12 镜像的 `__ZTV9NativeAES`
+本节工件为 **v13**=AES 同族地雷拆除轮，**已实跑两轮回归干净（2026-12-29，ADDENDUM 15：[seed] 挂根循环/NRB 行逐段与 v12 相同、零 panic；[plain] 与 v11/v12 相同）**（ADDENDUM 14：主机审计在 v12 镜像的 `__ZTV9NativeAES`
 槽 277..284 发现 8 个**裸 .set 引脚**（根因⑤同形，等待被虚分派引爆）；修复=AES 绑定器全部
 函数引脚改内核内垫片（21/22，仅 gMetaClass 保持 .set）。新增永久闸门
 `scripts/check-aes-vtable.py`（对 v12 基线正确 FAIL、对 v13 PASS），连同

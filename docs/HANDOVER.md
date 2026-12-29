@@ -56,7 +56,10 @@
    完成 attach+start（handleStart 认证通过），[seed] 出现完整 NRB 发布行（seed_sha256=7028d78a…
    bytes=33554432 sparse=1 resident=29556736 released=0，与主机恒等逐字符一致），root-wait dict
    打印=Apple_HFS/IOMedia。**R2 存储/介质链里程碑（owner 选项 A）就此实机闭环**（ADDENDUM 12）。
-   下一轮（v13，owner 决定推进时）=AES 绑定器同族潜伏项修复（NativeAES vtable 槽的
+ - **v13 已实跑两轮回归干净（2026-12-29，ADDENDUM 15）**：AES 函数引脚全垫片（主机闸门
+   `check-aes-vtable.py` 13 槽+无裸 qword PASS，对 v12 基线正确 FAIL；`check-nrb-vtable.py`
+   50 槽 PASS）；板上 [seed] 挂根循环/NRB 行/零 panic 与 v12 逐段相同，[plain] 与 v11/v12
+   相同。**两枚同族雷（storage+AES vtable）全部实机除雷**；R2 收官，下一步待 owner 选路（§6）。
    `.set` 引脚改内核内垫片+vtable 审计闸门），或转 R2b display fork / S2a USB（见 §6）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在

@@ -924,3 +924,36 @@ Baseline sanity: check-aes-vtable.py correctly FAILS on the v12 image (8 raw-pin
 Kernel v13 = 2c5cd0527ccb4590468adecfe68135961d1187ddde999659d08e28620d5e6a76; toml unchanged
 from v12 (rd=disk0 kept on the seed entry); blob 7faf0a89 unchanged. Bundle flashed with 8/8
 on-disk verification.
+
+# ADDENDUM 15 (2026-12-29, v13 board rounds): AES defusing is regression-clean - the
+# root-attempt loop and the plain terminal state are IDENTICAL to v12/v11
+
+Photos (hashed BEFORE analysis): evidence/raw/R2_V13_SEED_ROOTLOOP_2026-12-29.jpg sha
+b887b6fa58ab799c15f49b37d682c7ba3da7b6e774f8a3511bf0894db4a5f0c0 and
+evidence/raw/R2_V13_PLAIN_END_2026-12-29.jpg sha e8578126c5da16018ee912f7bb5257f06018a79e351b4b38532913b6c86375c2
+(4096x3072; seed first). Bundle = esp-2026-12-29d (kernel 2c5cd052, AES pins fully thunked;
+toml identical to v12).
+
+SEED (screen captured mid-loop, more passes than the v12 photo): the root-attempt cycle
+repeats identically - Waiting on <dict IOService/BSD_Name=disk0> ->
+Got boot device = IOService:/IOResources/NativeRamBlock/IOBlockStorageDriver/Native Owned
+RAM block storage Media -> BSD root: disk0, major 1, minor 0 -> hfs_ValidateHFSPlusVolumeHeader
+unknown Volume Signature : 0 + hfs_mount error=22 (device unknown-dev) -> apfs_vfsop_mountroot
+3156/3160 + container_rootmount:2689 Can't find AppleAPFSMedia for devvp 0xfffffff886c56870
+-> apfs_vfsop_mount:2650 unable to root from devvp...: 2 -> apfs_mountroot failed: 2 ->
+cannot mount root, errno = 19 -> mount(10)/(8)/(9)/(11) failed. At every pass the NRB line
+re-prints byte-stable: seed_sha256=7028d78a...9dd43ab bytes=33554432 sparse=1
+resident=29556736 released=0. NVRAM sync events (serializeVariables ret=e00002d8,
+No _nvramController, image string 2963303) and the boot-picker-bringup-reason write
+(image string 987312) recur as before. Zero XNU PANIC on this screen.
+(Note: two lines the v12 chat render appeared to show as "VFS: mount root device failed..."
+have no members in the image and are NOT quoted in any record - render misreads.)
+
+PLAIN: identical to v11/v12 (zero panic, default Apple_HFS wait dict, deepest alive
+terminal state).
+
+VERDICT: the thunked AES binder (host gates: check-aes-vtable.py PASS 13 slots no raw
+qwords; check-nrb-vtable.py PASS 50 slots) changes nothing observable, as intended - the
+last known same-family landmine is now defused with a permanent gate on each side.
+Known remaining upstream-report items (not board hazards): 7 latent com.apple.kec.Libm
+swallowed-veneer bl sites; the upstream kit fallback binder pinning another board's layout.
