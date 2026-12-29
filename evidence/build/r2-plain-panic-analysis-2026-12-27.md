@@ -687,3 +687,92 @@ unimplemented IOAESAccelerator slot, it will PAC-fault the same way. One-variabl
 
 Bundle v10 = out/acer-sfa14-11/esp-2026-12-29 (kernel rebuilt with all-function-pin thunks;
 blob/toml unchanged; seed identity expectation unchanged).
+
+# ADDENDUM 11 (2026-12-29, v10 board rounds): root cause (5) is DEVICE-PROVEN FIXED;
+# new root cause (6) = TARGET_OS_OSX vtable drift between our compiled class and the
+# 27.3 binary IOStorageFamily kext - qualified, gate scripted, bundle v11 built
+
+Photos (hashed BEFORE analysis): evidence/raw/R2_V10_PLAIN_END_2026-12-29.jpg sha
+3646b9329708ad555bdd506e248f6b84c098b032d41aa028e58eb23fdd8227b3 and
+evidence/raw/R2_V10_SEED_PANIC_2026-12-29.jpg sha f34c4506e2e0306d62ccd8567f99435172b3cd070394ed56c84663654824dffc
+(both 4096x3072; order as presented: plain first, seed second). Bundle = esp-2026-12-29
+(kernel 0fc57a29, 41 function-pin thunks + 2 data pins).
+
+PLAIN [W-device]: deepest boot of the whole port. No panic. Scroll stops after
+AppleCredentialManager (startImpl KEI returning true), CoreAnalyticsHub (start completed),
+ktriage subsystem 8, mbinit 96 MB pool, "New aio workqueue implementation selected",
+dli_init waiting/Proceeding. The v9 PAC failure at IOService::probeCandidates is GONE:
+the thunk-signed vtable slots authenticate under IOKit's arm64e virtual dispatch.
+Root cause (5) fix is device-proven. IOKit got far enough to ATTACH AND START
+IOBlockStorageDriver on our NativeRamBlock (see seed).
+
+SEED: TWO panics at one NEW site (early block + re-panic block after "monitor reset_tick"):
+  panic: PAC failure from kernel with IA key while branching to x8 at
+    pc 0xfffffff00aeb9808, lr 0xad9aa6300aeb97e4 (saved state 0xfffffbffb0c850 / re-panic
+    dump: saved-state 0xaeb97e4, esr 0x0000000072000000 first block, 0x0000000072000800
+    re-panic, far 0 re-panic=0xfffffff00aeb9808, spsr 0x60401204/0x60000204)
+  first-block registers (full-res bands 900/1200/1500):
+    x0 0xfffffff91e861c80 x1 0xfffffff88511ab38 x2 0x000000000002e1f6 x4 0 x5 0x57 x6 0x73
+    x8 0x71b915f80c32ce48 x9 0xfffffff91e912408 x10 0x2e1f6 x11 0xfffffff00c941000 (_high_MutexSpin)
+    x13 0x26f1e86d ; sp 0xfffffbffb0c4e0
+  (the x8=0xfffffff0a9d42408/x9=7 reading from this morning's low-res crops was a misalignment
+  artifact - withdrawn; the full-res x8 above is the one consistent with everything below)
+Symbolized (symbolize-fileset on the booted v10 image):
+  pc = __ZN20IOBlockStorageDriver11handleStartEP9IOService + 0x180 (kext)
+  lr = same function + 0x15c, and lr carries IA residue (0xad9aa630_0aeb97e4): the FIRST
+  authenticated blraa inside handleStart (at +0x158) SUCCEEDED and returned.
+capstone disassembly of handleStart (file bytes, vm=fileoff+0xfffffff007004000):
+  +0x138 ldr x16,[x0]; +0x144 autda x16,x17(this|0xcda1<<48)   vtable-pointer auth OK
+  +0x148 mov x17,#0x6b0; +0x150 ldr x8,[vptr+0x6b0]; +0x154 movk x16,#0x93b7,lsl48; +0x158 blraa
+      -> IOService::getProvider() (binary vtable vptr+0x6b0 == IOService::getProvider slot) OK
+  +0x15c ldr x16,[x0]; +0x168 autda; +0x16c mov x17,#0x8f8; +0x174 ldr x8,[vptr+0x8f8]
+  +0x178 add x1,x19,#0x118; +0x17c movk x16,#0xa1c8,lsl48; +0x180 blraa x8,x16  <- FAILED
+Feed source ../UniXNU/out/feeds/IOStorageFamily-a4f5240a/IOBlockStorageDriver.cpp:1294-1301:
+handleStart starts with  result = getProvider()->reportRemovability(&_removable);  and
+this+0x118 is exactly the driver's _removable byte (x1 argument). In the 27.3 binary the
+provider-side target slot __ZTV20IOBlockStorageDevice+0x908 (= vptr+0x8f8) is the
+reportRemovability slot (feed header line 340; binary slot target is a pure-virtual stub).
+x8 held 0x71b915f8_0c32ce48: a PAC-signed pointer whose base is EXACTLY
+__ZN14NativeRamBlock18setWriteCacheStateEb (vm 0xfffffff00c32ce48) - which our v10 build
+places at __ZTV14NativeRamBlock+0x908. So the kext asked our object for reportRemovability
+and got a pointer signed for a different slot/type -> BPI PAC exception. The pointer was
+genuinely signed (root cause 5 fix working); the SLOT INDEX is wrong because the layouts
+drift.
+
+Root cause (6) host audit, slot for slot:
+  Pinned 27.3 kext __ZTV20IOBlockStorageDevice (326 slots; names via fileset symtab):
+    vtable+0x8a8 doLockUnlockMedia, +0x8e8 reportLockability, +0x900 reportPollRequirements,
+    +0x938 doDiscard  (all four NAMED in the binary)
+  Our v10 __ZTV14NativeRamBlock (from image fixups): those four slots are ABSENT; everything
+  from doSynchronizeCache onward is shifted -1/-2/-3/-4 (e.g. at vptr+0x8f8 = __ZTV+0x908
+  ours holds setWriteCacheState where the binary class has the reportRemovability slot; our
+  requestIdle pin sat at vtable+0x928 where the binary has +0x930).
+  Why: the feed header IOBlockStorageDevice.h guards exactly four virtuals with
+  '#if TARGET_OS_OSX' (lines 230, 293, 324, 412 = doLockUnlockMedia, reportLockability,
+  reportPollRequirements, doDiscard; 8 mentions total = 4 guards + 4 endifs). Our kernel
+  recipe compiles consumers with --target=arm64e-apple-ios27.0.0 (iOS triple), where
+  TargetConditionals TARGET_OS_OSX = 0, so the four slots dropped from OUR class layout.
+  Apple's IOStorageFamily binary for mac17j is a macOS build where TARGET_OS_OSX = 1.
+  The feed's remaining (ungated) method order matches the binary slot-for-slot - the
+  Big-Sur-era public headers DO describe this binary once the four gates are forced open.
+
+Fix (bundle v11): scripts/prepare-storage-headers.py (kit) now QUALIFIES the copied
+IOBlockStorageDevice.h - asserts exactly 4 '#if TARGET_OS_OSX' occurrences, rewrites them
+'#if 1 /* qualified: macOS-built binary kext */', re-hashes the header into headers.json,
+and records the qualification note. Rebuild: kernel 8b4f26ef...; storage-bindings.json now
+47 pins / 45 kernel-local thunks / 2 data pins (the four new base-method pins resolve in the
+pinned kext symtab and are byte-verified like the rest).
+Permanent host gate: scripts/check-nrb-vtable.py compares our __ZTV14NativeRamBlock against
+the pinned binary __ZTV20IOBlockStorageDevice slot-for-slot for vptr+0x890..0xa18 (50 slots;
+each must be the same base method via pin/thunk or our same-named override) - PASS on v11.
+
+Bundle v11 = out/acer-sfa14-11/esp-2026-12-29b: kernel.macho == kernel.plain.macho
+8b4f26ef4ca12ce30ef07feb7501c17e5fcab8a40fe181c7340c2152859d4d27 (142,655,488);
+ADT 6dfca78b... (16,600) / c96c390e... (16,508) (random-seed rotation, pairs differ every
+repack); scratch-data.img 7faf0a89... unchanged; unixnu.toml ceac3981... unchanged.
+Seed identity expectation unchanged (7028d78a...9dd43ab).
+
+Same-family latent items (recorded, NOT touched this round): (1) the AES binder still
+.set-pins IOAESAccelerator symbols referenced from NativeAES vtable slots; (2)
+IOBlockStorageDriver.h (12 TARGET_OS_OSX mentions) and IOStorage.h (14) carry the same gate
+family - any future subclass of those classes must be audited the same way.

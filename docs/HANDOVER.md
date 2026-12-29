@@ -44,9 +44,17 @@
   （`IOService::probeCandidates+0xaa0` 经 NativeRamBlock vtable `braa` 到未签名裸引脚
   x8=`IOBlockStorageDevice::init` 引脚值，esr 0x72000000）——vtable 槽不能放 extern-absolute
   `.set` 地址（根因④同族扩展；照片 sha 见 ADDENDUM 10）。
-- 修复已实施=**bundle v10（已构建+主机验证，待上盘）**：`<kit>/out/acer-sfa14-11/esp-2026-12-29/`
-  （kernel `0fc57a29…`；全部 41 个函数引脚改内核内跳转垫片，仅 gMetaClass/__ZTV 保持 .set；
-  判定点=PAC panic 消失、[plain] 回 root-wait、[seed] root-wait+NRB 行 `released=0`）。
+ - v10（根因⑤修复轮=全函数引脚垫片）已实跑两轮：**根因⑤修复实机生效**——[plain] 无 panic
+   且达最深终态（CredentialManager/CoreAnalyticsHub/dli_init 后停），IOKit 甚至**attach+start
+   了 IOBlockStorageDriver**；[seed] 新 panic=**根因⑥**：`IOBlockStorageDriver::handleStart+0x180`
+   blraa 到 vptr+0x8f8（二进制该槽=reportRemovability）取到我们漂移槽的 setWriteCacheState
+   签名指针（x8 base=0xc32ce48 精确对上）→PAC 炸；根因=feed 头 `#if TARGET_OS_OSX` 门控的
+   4 个虚拟在 iOS triple 编译下缺席，我们类 vtable 比二进制类少 4 槽逐段漂移（逐槽审计+
+   照片转写见 ADDENDUM 11；两张 v10 照片 sha 同文）。
+ - 修复已实施=**bundle v11（已构建+主机验证，待上盘）**：`<kit>/out/acer-sfa14-11/esp-2026-12-29b/`
+   （kernel `8b4f26ef…`；kit `prepare-storage-headers.py` 资格化 4 门强制打开，47 引脚/45 垫片/
+   2 数据引脚；新永久闸门 `scripts/check-nrb-vtable.py` 在 v11 PASS：50 槽与二进制逐一对齐。
+   判定点=[seed] 不再出现任何 `XNU PANIC`；介质链 attach→handleStart 通过；root-wait 属预期）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
   `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十二轮止）。
@@ -55,7 +63,7 @@
 
 ```
 <工作区>/
-├── UniXNU/          # kit 主仓（github.com/UniXNU/UniXNU）@ ef97191f9624513d043f72de91f778d8e3f4f3d3
+├── UniXNU/          # kit 主仓（github.com/UniXNU/UniXNU）@ 9ebfd838ed3a307118fb1c6e9d38371716dae4b6
 │   └── out/
 │       ├── ipsw/26C5035r/kernelcache.decompressed      # sha256 d1003b51…（profile 钉死）
 │       └── acer-sfa14-11/esp-2026-12-27{,b,c,d}/       # bundle v2..v5（v5=上盘件）
@@ -112,15 +120,16 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
-1. **存储 bindings（v9 已实跑：级联消失实机坐实+新根因⑤=PAC；v10 待上板）**：函数引脚全部
-   改内核内跳转垫片后重跑 [plain]+[seed]，判定点=PAC panic 消失、介质链活
-   （IOBlockStorageDriver attach→IOMedia），root-wait 依旧属预期。随后 v11=给 seed 条目加
-   `root=` 类 boot-arg 做显式挂根尝试（预期"FAT 被拒"=端到端证据，一次一个变量）。
-2. **root 语义（owner 已定=选项 A）**：介质链在 v9 坐实后，v10 给 seed 条目加 `root=` 类
-   boot-arg 做显式挂根尝试（当前 seed=FAT32 Windows-ESP 窗口，预期"FAT 被拒"=端到端证据）；
-   真 root（APFS/内盘 NVMe）归 S2c 时代。A2/D4 与"内核起+seed 对比"两项已闭环（v8）。
-3. **O1-O4**：通道 B 适配类现降级为备选（介质链若 v9 成立，O1 匹配问题已由原类
-   IOBlockStorageDriver personality 解决）；仍需实机确认 attach 顺序与 O2 窗口存活。
+ 1. **介质链收官（v9 级联消失坐实→v10 根因⑤消失坐实+根因⑥暴露→v11 待上板）**：v11=
+    storage 头 4 个 `TARGET_OS_OSX` 门控资格化后重建（47 引脚；`check-nrb-vtable.py` 主机
+    闸门 PASS）。重跑 [plain]+[seed]，判定点=**任何屏上不再出现 `XNU PANIC`**；[seed] 应到
+    handleStart 通过→root-wait 终态（NRB 行此时才可能出，`released=0`）。若 panic 再移到
+    更深站点=下一根因（AES 绑定器 vtable `.set` 引脚=已知同族潜伏项）。
+ 2. **root 语义（owner 已定=选项 A）**：介质链在实机坐实后，下一版给 seed 条目加 `root=` 类
+    boot-arg 做显式挂根尝试（当前 seed=FAT32 Windows-ESP 窗口，预期"FAT 被拒"=端到端证据）；
+    真 root（APFS/内盘 NVMe）归 S2c 时代。A2/D4 与"内核起+seed 对比"两项已闭环（v8）。
+ 3. **O1-O4**：通道 B 适配类现降级为备选（v10 实机已证原类 IOBlockStorageDriver 对
+    NativeRamBlock attach+start——匹配问题已解决）；O2 窗口存活仍待 handleStart 通过轮确认。
 4. **R2b display fork**（LEGACY 翻 y 的归档脚本 fork）与 S2a USB（QcomDwc3）。
 5. **owner 家族复活**（source-storage provider 或 full verified probe）→ S2c。
 6. **R3+ 上游回报包**：kit 回退 AES 绑定按 profile 失配（本仓绑定器=可贴参考实现）；
@@ -183,3 +192,4 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 | ADT random-seed | kit 每次生成 ADT 注入 `os.urandom(256)` 到 `/chosen/random-seed`（kit `scripts/unixnu/devicetree.py:343`）⇒ ADT sha256 **跨打包不可复现**（同输入亦然）；打包/上盘比对锚点=尺寸+非-ADT 文件哈希+`cmp -l` 差异块定位（预期仅 256 B 种子块） |
 | veneer 岛被吞 | ld64 对 extern-absolute 引脚（`.set` 远地址）的 BRANCH26 调用会生成 branch veneer 岛；kit prelink 合并扩张 `__LINKEDIT` 会**覆盖**这类岛 ⇒ bl 悬进不可执行段（esr 0x8600000f，far=pc；ADDENDUM 5）。本仓绑定器已改发真函数 thunk；扫描法=遍历 __TEXT_EXEC 的 B/BL 解码目标落在非 X 段。Apple 原始片段（Libm）内部同族点无法 board 侧修，属上游 |
 | vtable 槽要 AUTH | arm64e IOKit 虚分派用 IA 认证（`braa x8,x9`）：vtable 槽放 extern-absolute `.set` 裸地址=PAC panic（esr 0x72000000；v9 实机）。函数引脚必须发内核内垫片（ld64 才发 AUTH 条目），仅数据引脚可 .set（ADDENDUM 10；根因④同族） |
+| 头要按二进制目标资格化 | feed 公共 storage 头的 `#if TARGET_OS_OSX` 虚拟门控在 iOS-triple 内核配方下关闭，而 27.3 IOStorageFamily 二进制=macOS 构建（4 槽在场）→类 vtable 逐槽漂移、PAC 签名多样性按错槽失配（根因⑥，v10 实机）。prepare-storage-headers.py 已资格化；换 feed/triple/OS 后必跑 `scripts/check-nrb-vtable.py`（ADDENDUM 11/NEGATIVE_RESULTS 20） |

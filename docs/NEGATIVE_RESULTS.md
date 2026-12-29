@@ -185,3 +185,11 @@
 - 观测：三种基下 n_type 全是 ASCII 垃圾字节；1477 条里 `IOBlockStorageDevice` 命中 0；strtab 内 needle 存在（0x7dbc015，外层 __LINKEDIT）但整个 symtab 区间无引用它的有效 nlist；外层镜像根本没有 LC_SYMTAB（97 个 load command 里无 cmd 0x2）。
 - 边界：这只判定 **bundle 内** 的 per-kext symtab 不可作为地址来源（kit 生产 kernelcache 剥离 + 我们 binder 的 __LINKEDIT 重排），不判定 26C5035r 原始 kernelcache 本身（那是 out/ipsw/26C5035r/kernelcache.decompressed，未测）。
 - 重测：地址改由两条确定性路线取：(a) kit 审计链（audit-storage-interface.py，需对本 OS 重生成 candidate+plan，含 gdb-stop 快照，R3 形状）；(b) 板侧结构扫描（kext __DATA_CONST 里 16B 头+190 个区间内指针的 vtable 形状 + refer/ 编译件代码身份匹配少量直接调用点）。重测即按 (b) 落地时校验 v9 屏上级联行消失。
+
+## 20. feed 公共存储头被当作 27.3 二进制类 ABI 直接使用：TARGET_OS_OSX 门控虚拟缺席（2026-12-29 第六十七轮，v10 实机 panic + 主机逐槽审计）
+
+- 目标：核验"`out/feeds/IOStorageFamily-a4f5240a`（Big Sur 时代公共头，钉 7edb88fb）编出的 NativeRamBlock 与 prelinked IOStorageFamily 二进制类 ABI 一致"这一隐含假设。
+- 方法：v10 实机 [seed] 双 panic（pc=IOBlockStorageDriver::handleStart+0x180，x8=签名后的 NativeRamBlock::setWriteCacheState）→ capstone 反汇编 handleStart 调用点（slot vptr+0x6b0/vptr+0x8f8，x1=this+0x118）→ 用钉死 kc 的 fileset symtab+chained fixups 逐槽导出二进制 `__ZTV20IOBlockStorageDevice`（326 槽）与我们镜像里 `__ZTV14NativeRamBlock` 对照 → 回读 feed 头门控。
+- 观测：feed 头 `IOBlockStorageDevice.h` 用 `#if TARGET_OS_OSX` 门控 4 个虚拟（行 230/293/324/412：doLockUnlockMedia、reportLockability、reportPollRequirements、doDiscard）；内核配方以 `--target=arm64e-apple-ios27.0.0`（iOS triple，TARGET_OS_OSX=0）编译我们的 TU → 我们类里 4 槽缺席，自 0x8a8 起逐段漂移 −1/−2/−3/−4；二进制（macOS 构建）四槽具名存在。handleStart 在 vptr+0x8f8 要 `reportRemovability`，取到我们漂移到该槽的 `setWriteCacheState` 签名指针 → arm64e BPI PAC 异常。除门控外，feed 未门控方法与二进制逐槽吻合（Big Sur 公共头+强制开闸即可描述该二进制；feed 无 IOStorageDevice 中间类也与二进制一致）。
+- 边界：只判定 storage 头**门控**不可默认关闭；同名符号地址推导路线（第 19 条的重测路线）不受影响。`IOBlockStorageDriver.h`（12 处）/`IOStorage.h`（14 处）同族门控未处理——当前无这两个类的子类，属潜伏面。AES 绑定器把 IOAESAccelerator 引脚 `.set` 进 NativeAES vtable 槽=同族（根因⑤）隐患，仍未动（一次一个变量）。
+- 重测：永久主机闸门 `scripts/check-nrb-vtable.py`（对钉死 kc 逐槽比对 50 槽，v11 内核 8b4f26ef… PASS）；任何换 feed/换 triple/换 OS 后要重跑。修复与实机判定点见 ADDENDUM 11。
