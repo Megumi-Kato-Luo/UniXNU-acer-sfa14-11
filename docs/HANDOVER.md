@@ -39,10 +39,14 @@
   类表（不 panic）→ IOStorage/IOMedia/IOBlockStorageDriver/scheme/BSDClient 全部缺席 → 无介质
   发布 → root-wait 永不可满足。规范修法=kit 自己的 RamBlock bindings（import 引脚指向原类，
   归档不再内嵌类副本）。
-- 下一工件 = **bundle v9（存储 bindings 轮）**，**已构建+主机验证**，待上盘：
-  `<kit>/out/acer-sfa14-11/esp-2026-12-28d/`（kernel `2fd54a5a…` 两变体同值；provider 已改为
-  原始类 import 引脚，归档不再含 `IOBlockStorageDevice.o`；ADDENDUM 9；blob/toml 与 v8 相同）。
-  判定点=[plain]/[seed] 屏上 duplicate-class 与 0x8015/0x8017 级联行消失；[seed] NRB 行不变。
+- v9（bindings 轮）已实跑两轮：**duplicate-class 级联实机消失**（AppleARMPlatform/CoreAnalytics
+  等 start 成功、无任何连坐行）；两轮同站点新 panic=**根因⑤**：arm64e PAC 认证失败
+  （`IOService::probeCandidates+0xaa0` 经 NativeRamBlock vtable `braa` 到未签名裸引脚
+  x8=`IOBlockStorageDevice::init` 引脚值，esr 0x72000000）——vtable 槽不能放 extern-absolute
+  `.set` 地址（根因④同族扩展；照片 sha 见 ADDENDUM 10）。
+- 修复已实施=**bundle v10（已构建+主机验证，待上盘）**：`<kit>/out/acer-sfa14-11/esp-2026-12-29/`
+  （kernel `0fc57a29…`；全部 41 个函数引脚改内核内跳转垫片，仅 gMetaClass/__ZTV 保持 .set；
+  判定点=PAC panic 消失、[plain] 回 root-wait、[seed] root-wait+NRB 行 `released=0`）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
   `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十二轮止）。
@@ -108,10 +112,10 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
-1. **存储 bindings v9 上板验证（主机实施已完毕=ADDENDUM 9）**：provider 归档去内嵌类副本、
-   改 import 引脚指向 prelinked IOStorageFamily 原类（引脚源=原始 mac17j kc 的 fileset 完整
-   kext symtab：sha 钉死+rebase 校验+函数体逐字节校验；BRANCH26 引脚=跳转垫片；43 引脚/2 垫片）。
-   两轮=[plain]+[seed]，判定点=duplicate-class 级联行消失、[seed] NRB 行不变（blob 未换）。
+1. **存储 bindings（v9 已实跑：级联消失实机坐实+新根因⑤=PAC；v10 待上板）**：函数引脚全部
+   改内核内跳转垫片后重跑 [plain]+[seed]，判定点=PAC panic 消失、介质链活
+   （IOBlockStorageDriver attach→IOMedia），root-wait 依旧属预期。随后 v11=给 seed 条目加
+   `root=` 类 boot-arg 做显式挂根尝试（预期"FAT 被拒"=端到端证据，一次一个变量）。
 2. **root 语义（owner 已定=选项 A）**：介质链在 v9 坐实后，v10 给 seed 条目加 `root=` 类
    boot-arg 做显式挂根尝试（当前 seed=FAT32 Windows-ESP 窗口，预期"FAT 被拒"=端到端证据）；
    真 root（APFS/内盘 NVMe）归 S2c 时代。A2/D4 与"内核起+seed 对比"两项已闭环（v8）。
@@ -178,3 +182,4 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 | tools-bin | x86_64 二进制；现机（2026-12-28 换机后）为 Intel x86_64，原生可用；Apple Silicon 新机需重取 arm64 |
 | ADT random-seed | kit 每次生成 ADT 注入 `os.urandom(256)` 到 `/chosen/random-seed`（kit `scripts/unixnu/devicetree.py:343`）⇒ ADT sha256 **跨打包不可复现**（同输入亦然）；打包/上盘比对锚点=尺寸+非-ADT 文件哈希+`cmp -l` 差异块定位（预期仅 256 B 种子块） |
 | veneer 岛被吞 | ld64 对 extern-absolute 引脚（`.set` 远地址）的 BRANCH26 调用会生成 branch veneer 岛；kit prelink 合并扩张 `__LINKEDIT` 会**覆盖**这类岛 ⇒ bl 悬进不可执行段（esr 0x8600000f，far=pc；ADDENDUM 5）。本仓绑定器已改发真函数 thunk；扫描法=遍历 __TEXT_EXEC 的 B/BL 解码目标落在非 X 段。Apple 原始片段（Libm）内部同族点无法 board 侧修，属上游 |
+| vtable 槽要 AUTH | arm64e IOKit 虚分派用 IA 认证（`braa x8,x9`）：vtable 槽放 extern-absolute `.set` 裸地址=PAC panic（esr 0x72000000；v9 实机）。函数引脚必须发内核内垫片（ld64 才发 AUTH 条目），仅数据引脚可 .set（ADDENDUM 10；根因④同族） |

@@ -32,9 +32,12 @@ Contents of one archive, all objects audited for the exact kernel target
     mac17j kernelcache fileset symtab (it keeps full kext symbol tables; sha256 checked
     against the OS profile), rebased to the last prelinked layout image and verified:
     every function pin must match Apple's own bytes in BOTH images, and every pin must
-    land in the kext's mapped bundle extent. Pins our objects BRANCH-call are emitted as
-    self-contained jump thunks (the root-cause-4 lesson: never let ld64 veneer an
-    extern-absolute branch across the prelink merge); pins referenced only as addresses
+    land in the kext's mapped bundle extent. EVERY function pin is emitted as a
+    self-contained jump thunk (root cause 4: ld64 veneers extern-absolute BRANCH26 calls
+    and the prelink merge eats them; root cause 5 device 2026-12-29 v9: raw absolute
+    kext addresses in our vtable slots fail arm64e IA authentication -
+    IOService::probeCandidates+0xaa0 braa -> IOBlockStorageDevice::init, esr 0x72000000);
+    data pins referenced only as addresses
     (gMetaClass, the vtable) stay absolute .set, exactly like the AES binder.
 
 Open items unchanged (see the skeleton header): O1 service matching,
@@ -243,21 +246,26 @@ def main():
         want = at + delta
         if not any(lo <= want < hi for lo, hi in ranges):
             raise SystemExit(f'rebased pin {want:#x} for {name} outside every mapped segment')
-        if kext_exec['va'] <= at < kext_exec['va'] + kext_exec['size']:
+        is_code = kext_exec['va'] <= at < kext_exec['va'] + kext_exec['size']
+        if is_code:
             a = kc_kext.offset(at, 64)
             b = outer_b.offset(want, 64)
             if kc_outer.data[a:a + 64] != layout[b:b + 64]:
                 raise SystemExit(f'code at pin {want:#x} for {name} is not byte-identical to the original')
-        pins[name] = want
-    branch_pins = set()
-    for o in objects:
-        rel = subprocess.run(['xcrun', 'llvm-objdump', '-r', str(o)], capture_output=True,
-                             text=True, check=True).stdout
-        branch_pins |= {line.split()[-1] for line in rel.splitlines()
-                        if 'ARM64_RELOC_BRANCH26' in line and 'IOBlockStorageDevice' in line}
-    pieces = ['.section __TEXT_EXEC,__text\n.p2align 2\n'] if branch_pins else []
-    for name, address in sorted(pins.items()):
-        if name in branch_pins:
+        pins[name] = (want, is_code)
+    # EVERY function pin becomes a kernel-local jump thunk. Two device-proven reasons:
+    # 1) ld64 routes BRANCH26 calls to extern-absolute symbols through veneers the kit's
+    #    prelink merge later overwrites (root cause 4, ADDENDUM 5);
+    # 2) vtable slots filled with raw absolute kext addresses fail arm64e IA authentication
+    #    when IOKit dispatches virtual calls (root cause 5, device 2026-12-29 v9:
+    #    IOService::probeCandidates+0xaa0 braa -> IOBlockStorageDevice::init x8 with
+    #    x9=0x80000001, esr 0x72000000; 35 of NativeRamBlock's vtable slots point at pins).
+    # A thunk is a real in-image function, so ld64 emits proper AUTH entries for both
+    # branches and vtable slots. Data pins (gMetaClass, the vtable) keep absolute .set.
+    thunked = {n for n, (_, code) in pins.items() if code}
+    pieces = ['.section __TEXT_EXEC,__text\n.p2align 2\n']
+    for name, (address, _code) in sorted(pins.items()):
+        if name in thunked:
             pieces.append(f'.globl {name}\n{name}:\n'
                           f'\tmovz x16, #0x{address & 0xFFFF:x}\n'
                           f'\tmovk x16, #0x{(address >> 16) & 0xFFFF:x}, lsl #16\n'
@@ -275,8 +283,8 @@ def main():
     (OUT / 'storage-bindings.json').write_text(json.dumps({
         'original_kernelcache': str(kc_path), 'original_sha256': sha256(kc_path),
         'layout_image': str(layout_path), 'layout_sha256': hashlib.sha256(layout).hexdigest(),
-        'rebase_delta': hex(delta), 'thunked_pins': sorted(branch_pins),
-        'pins': {n: hex(v) for n, v in sorted(pins.items())},
+        'rebase_delta': hex(delta), 'thunked_pins': sorted(thunked),
+        'pins': {n: hex(v) for n, (v, _c) in sorted(pins.items())},
         'original_code_modified': False,
     }, indent=2) + '\n')
 
@@ -285,7 +293,7 @@ def main():
     subprocess.run(['xcrun', 'nm', '-g', str(ARCHIVE)], check=True)
     print(f's2b-staging: built {ARCHIVE} ({TRIPLE}) with {len(objects)} objects '
           f'(NativeRamBlock unmodified + RamBlockWindows skeleton + rbwin/rbdesc/sha256 cores '
-          f'+ IOBlockStorageDevice base from the pinned family source)')
+          f'+ original IOBlockStorageDevice import thunks/pins, no embedded class copy)')
 
 
 if __name__ == '__main__':

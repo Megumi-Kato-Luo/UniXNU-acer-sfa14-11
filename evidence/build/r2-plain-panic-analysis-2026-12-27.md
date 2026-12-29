@@ -627,3 +627,63 @@ Expected v9 device facts (the single variable is the binding change):
     FAT32 window). Root-wait still unsatisfied (Content=Apple_HFS vs FAT32 media) - expected;
     the explicit root-mount attempt (root= boot-arg, expected terminal 'mount rejected') is a
     deliberate v10 variable, not mixed into this round.
+
+# ADDENDUM 10 (2026-12-29, v9 board round): the duplicate-class cascade is DEVICE-PROVEN GONE;
+# new root cause (5) = arm64e PAC failure on RAW vtable slots - same family as root cause (4)
+
+Photos (hashed BEFORE analysis): evidence/raw/R2_V9_PLAIN_PANIC_2026-12-29.jpg sha
+12c15b5a3bf4d96e05c982b279d67be246fd1406a542de11d46decf32d3184e7 and
+evidence/raw/R2_V9_SEED_PANIC_2026-12-29.jpg sha f365a1473dad0fddce03854004bb124063f1f9c13c7ac7f986f366723109fe52
+(both 4096x3072 from Downloads; order as presented: 1=[plain], 2=[seed]).
+
+Both rounds end at the IDENTICAL panic site (full-res band audit; the chat thumbnails'
+esr readings 0x86000000/0x8000000072000000 were low-res misreads - the real value in BOTH
+rounds is esr 0x0000000072000000, EC=0x1C = PAC exception):
+
+    XNU PANIC
+    PAC failure from kernel with IA key while branching to x8 at pc 0xfffffff00c213e98,
+      lr 0xfffffff00c213e6c (saved state: 0xfffffffafade14970 plain / 0xfffffff5ad89c970 seed)
+    esr 0x0000000072000000 far 0xfffffff97cba5000 (plain) / 0xfffffff94b4e17000 (seed)
+      sp 0xfffffff9a6de14600 / 0xfffffff5ad85c600 spsr 0x60400204
+    x8: 0xfffffff00aeb5d60 (both)      x9: 0x0000000080000001
+
+Symbolized against the booted v9 image (scripts/symbolize-fileset.py, 215,894 defined fileset
+symbols):
+    pc 0xfffffff00c213e98  = __ZN9IOService15probeCandidatesEP12OSOrderedSet + 0xaa0  (kernel)
+    lr 0xfffffff00c213e6c  = same function + 0xa74
+    x8 0xfffffff00aeb5d60  = __ZN20IOBlockStorageDevice4initEP12OSDictionary EXACTLY -
+      which is precisely our v9 binding pin for IOBlockStorageDevice::init (storage-bindings.json).
+So IOKit's probe machinery made an authenticated virtual dispatch (BRAA x8,x9; x9=0x80000001
+modifier) THROUGH OUR DRIVER'S VTABLE and x8 held our raw unsigned pin.
+
+The cascade itself is gone - device-proven by what now SUCCEEDS at the end of both screens:
+"com.apple.AppleFSCompressionTypeDataless kmod start"; "AppleARMPlatform start() - built pmu
+wearmanager's PM tree in getArmHardwareSupport()"; "AppleCredentialManager: startImpl ...
+returning EEI32 -> true"; "CoreAnalyticsHub start ... functions ok ... start completed";
+"srrsize register subsystem strings set subsystem 8 strings"; "sbhint: saw 36 MB total pool
+size (66/225 split)"; "idle: all workgroup initialization selected"; "dli_init: All the
+created dli kernel threads have been scheduled at least once. Proceeding." - in v7 these
+kexts died with 0x8015/0x8017 dependency failures; here AppleARMPlatform and friends start,
+and no duplicate-class/"did not start" line appears. IOStorageFamily's classes register;
+probe reaches our NativeRamBlock - and then dies on authentication, BEFORE bsd_init's
+storage attach and long before the root-wait (so no NRB line this round, and no media
+publication claim yet).
+
+Host mechanism proof: 35 relocation slots inside __ZTV14NativeRamBlock of our compiled
+NativeRamBlock.o reference IOBlockStorageDevice pin symbols directly (slot-index analysis,
+same method as the kit storage audit). With extern-absolute .set pins, ld64 fills those
+__DATA_CONST slots with RAW kext addresses; arm64e IOKit virtual dispatch authenticates
+them with the IA key -> PAC fault. Root cause (4) already taught that extern-absolute pins
+must not be branch targets; root cause (5) extends the rule: they must not be VTABLE SLOT
+values either. Fix (same proven pattern as the AES thunks, which authenticated fine on
+v7/v8): every FUNCTION pin becomes a kernel-local movz/movk+br jump thunk so ld64 emits
+proper AUTH entries; only true data pins (gMetaClass, __ZTV20IOBlockStorageDevice) stay
+.set. Provider updated accordingly (thunked_pins now = all 41 function pins).
+
+Known latent same-family hazard (recorded, deliberately NOT touched this round): the AES
+binder still .set-pins IOAESAccelerator symbols referenced from NativeAES vtable slots
+(it only thunked the two branch-referenced ones); if IOKit ever virtual-dispatches an
+unimplemented IOAESAccelerator slot, it will PAC-fault the same way. One-variable rule.
+
+Bundle v10 = out/acer-sfa14-11/esp-2026-12-29 (kernel rebuilt with all-function-pin thunks;
+blob/toml unchanged; seed identity expectation unchanged).
