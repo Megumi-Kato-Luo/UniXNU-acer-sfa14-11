@@ -159,7 +159,7 @@ kernel_args = [
 # seed 条目专用附加 boot-args（仪表化门；打包脚本拼进 seed 条目 args，plain 条目不受影响）。
 # nrb-identity=1 -> patches/xnu/nrb-root-wait-identity.patch：root-wait 窗口打印
 # NativeRamBlock 全局身份（sha256/bytes/sparse/resident/released），使 A2 两侧比对可拍屏闭环。
-seed_extra_args = "nrb-identity=1"
+seed_extra_args = "nrb-identity=1 rd=disk0"   # v12: explicit root attempt on the published seed media (expect mount rejection; one-variable round)
 # 待定：text_fixups 基线是 WindowServer 的 DSC 补丁（GPU 软目标相关），R2 不带。
 
 [payload.adt]

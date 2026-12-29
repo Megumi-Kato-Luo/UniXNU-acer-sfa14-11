@@ -13,33 +13,29 @@ IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②�
 证据规则沿用全局约定：照片→回传→哈希入 `evidence/raw/`；两侧哈希必须**同 boot 闭环**
 （固件每次 boot 重写 ESP 上的 `PersistentInfo.bin`，跨 boot 内容哈希必变）。
 
-## 0. 工件（主机已产出并验证；当前=v11 目录 `out/acer-sfa14-11/esp-2026-12-29b/`）
+## 0. 工件（主机已产出并验证；当前=v12 目录 `out/acer-sfa14-11/esp-2026-12-29c/`）
 
-本节工件为 **v11**=ABI 资格化轮，**已实跑两轮全部通过（2026-12-29，ADDENDUM 12：两屏零 panic，[seed] NRB 行 `released=0` 与主机恒等一致=介质链实机闭环）**（ADDENDUM 11：v10 实机证明根因⑤修复**生效**（[plain] 无 panic、
-IOKit 抵达并启动 IOBlockStorageDriver），[seed] 新 panic=**根因⑥**：feed 公共存储头里
-`#if TARGET_OS_OSX` 门控的 4 个虚拟（doLockUnlockMedia/reportLockability/reportPollRequirements/
-doDiscard）在 iOS triple 编译下缺席，我们类 vtable 与 27.3 二进制类逐槽漂移 −1..−4，
-handleStart 在 vptr+0x8f8 要 reportRemovability 拿到漂移槽的 setWriteCacheState 签名指针
-→PAC 炸。修复=prepare-storage-headers.py 资格化（4 门强制打开+头 sha 重算）；
-永久闸门 `scripts/check-nrb-vtable.py` 在 v11 内核 PASS（50 槽逐一对齐））。
-v10=esp-2026-12-29 已实跑两轮（plain 终态无 panic；seed handleStart PAC，两照 sha 见 ADDENDUM 11）。
-v11 判定点=[seed] 不再出现 PAC panic（`XNU PANIC` 行消失），介质链走完 attach→start→（handleStart
-通过后）root-wait 依旧属预期；[plain] 应保持无 panic 深终态。
+本节工件为 **v12**=显式挂根尝试轮（owner 选项 A 收官变量）：**kernel 与 v11 完全相同**
+（`8b4f26ef…`，一次一个变量），唯一改动=seed 条目 boot-args 追加 `rd=disk0`
+（board.toml `seed_extra_args`；xnu `IOFindBSDRoot` 走 `IOBSDNameMatching("disk0")`→
+匹配我们发布的 RAM 介质后发起**显式挂根**；seed 窗=FAT32 superfloppy，内核无 msdos FS→
+预期挂载被拒=端到端证据）。v11=esp-2026-12-29b 已实跑**两轮全部通过、零 panic**
+（介质链实机闭环，见 ADDENDUM 12）。
+v12 判定点=[seed] 的 Waiting-on 打印变为 BSD 名匹配；出现**显式挂根尝试/被拒**文字
+（任何 mount 错误行或 unable-to-mount 结局都算端到端证据）；其余行为与 v11 一致。
+[plain]=回归对照（应与 v11 完全一致）。
 
 | 文件 | 大小 | sha256 |
 | --- | --- | --- |
 | `esp/EFI/BOOT/BOOTAA64.EFI` | 126,976 | `1d52560f5e86288955e485c4c6a468b0f400fe5e3ee92608141a70e8470d1519`（不变） |
 | `esp/EFI/UniXNU/Payloads/DarwinBoot.efi` | 61,440 | `d6149308c1fcdd71282eb3185efb75ff9096cae6c423f5bff9d877623c8a70bd`（不变） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `8b4f26ef4ca12ce30ef07feb7501c17e5fcab8a40fe181c7340c2152859d4d27`（=kernel.macho） |
-| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `c96c390e70c3daac5e345774ccd745cdf68743aea38119f4a3c8b184de1340b8` |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho` | 142,655,488 | `8b4f26ef4ca12ce30ef07feb7501c17e5fcab8a40fe181c7340c2152859d4d27`（=kernel.macho，与 v11 相同） |
+| `esp/EFI/UniXNU/Payloads/kernel.plain.macho.adt` | 16,508 | `fd30b65e8afd789ab14c2b76df4f4f951a63e9cd8d6711c7564a26d0e39e3d01`（random-seed 轮换） |
 | `esp/EFI/UniXNU/Payloads/kernel.macho` | 142,655,488 | `8b4f26ef4ca12ce30ef07feb7501c17e5fcab8a40fe181c7340c2152859d4d27` |
-| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `6dfca78b2331eef803eaf13d369b35480ffa0eb9f01a70d9ddd1cf0500c5907a` |
+| `esp/EFI/UniXNU/Payloads/kernel.macho.adt` | 16,600 | `cac8652437ad6b536eb4b300655bfc2b74e7d04750c68c2a98603459aa5fe29e`（random-seed 轮换） |
 | `esp/EFI/UniXNU/Payloads/scratch-data.img` | 29,556,912 | `7faf0a89f56c0f3885dfdab2032f46b0c2aba4936c688e33809bbe831d112493`（不变） |
-| `esp/EFI/UniXNU/unixnu.toml` | 1,121 | `ceac3981639e8c4fd6e7c78bb94cb0fac6319a667928172978a77141c282e642`（与 v8/v9/v10 相同） |
+| `esp/EFI/UniXNU/unixnu.toml` | 1,130 | `24ced2219bc12cfd5f9b02198c50cc4ad0856b8d053dc6d16baf9881c5e1f970`（唯一实质变化：seed 条目加 `rd=disk0`） |
 
-历史：v10=esp-2026-12-29（kernel 0fc57a29；根因⑤消失实机坐实+根因⑥暴露）；
-v9=esp-2026-12-28d（kernel 2fd54a5a；级联消失实机坐实+根因⑤ PAC panic）；v8=esp-2026-12-28c
-（kernel ada63a90 两轮实跑；A2/D4 闭环）；v7=esp-2026-12-28b（根因④消失轮）；v2-v6 见各自 bundle 与 ADDENDUM 1-6。
 
 注意（2026-12-28 换机审计）：ADT 每次打包注入新的 `/chosen/random-seed`（kit devicetree.py:343
 `os.urandom(256)`），**ADT sha256 跨打包不可复现**；打包比对锚点=尺寸+非-ADT 件哈希+`cmp -l` 差异块定位。
