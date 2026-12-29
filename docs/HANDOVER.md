@@ -13,6 +13,11 @@
 引导链 + 源码重建 XNU + 原始 kernelcache 预链接合并"路线。
 
 ## 2. 当前状态（R2 内核上板轮，进度以此为准）
+> **当前状态（2026-12-29）：R2 kernel-on-board 全部目标收官**（内核起+存储/介质链+seed 恒等+
+> root 语义端到端，v11-v13 实机证据链见 ADDENDUM 12/13/15；两枚同族 vtable 雷除净，
+> 双闸门 `check-nrb-vtable.py`/`check-aes-vtable.py` 常绿）。**休整轮：两仓待推送**
+> （设备仓 HEAD `f7ac1c7`，ahead 18；kit `9ebfd838`，ahead 1）。开工先跑双闸门自检。
+
 
 - 引导链已实机走通：USB ESP → F12 启动菜单 → UniXNU 菜单 → DarwinBoot → 内核 vc-text
   控制台（A1 语义部分达成）。
@@ -87,7 +92,7 @@
 
 git 之外，按序：
 
-1. **kit 克隆**：`git clone https://github.com/UniXNU/UniXNU.git && git checkout ef97191f…`
+1. **kit 克隆**：`git clone https://github.com/UniXNU/UniXNU.git && git checkout 9ebfd838…`
    放到设备仓同级 `../UniXNU`。
 2. **原始 kernelcache**（124,518,400 B，sha256 `d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9`）：
    直接拷 `<kit>/out/ipsw/26C5035r/kernelcache.decompressed` 到新机同路径
