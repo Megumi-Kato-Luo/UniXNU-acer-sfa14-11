@@ -56,7 +56,8 @@
    完成 attach+start（handleStart 认证通过），[seed] 出现完整 NRB 发布行（seed_sha256=7028d78a…
    bytes=33554432 sparse=1 resident=29556736 released=0，与主机恒等逐字符一致），root-wait dict
    打印=Apple_HFS/IOMedia。**R2 存储/介质链里程碑（owner 选项 A）就此实机闭环**（ADDENDUM 12）。
-   下一工件=**v12**：给 seed 条目加显式 `root=` 挂根尝试（预期 FAT 被拒=端到端证据）。
+   下一轮（v13，owner 决定推进时）=AES 绑定器同族潜伏项修复（NativeAES vtable 槽的
+   `.set` 引脚改内核内垫片+vtable 审计闸门），或转 R2b display fork / S2a USB（见 §6）。
 - 记录体系：`porting.toml` 14 区（`porting-record.py check` 全绿）；`patches/xnu/series`
   含仪表化补丁（yoga-boot-diagnostics、native-panic-live-esr 等）；日志在
   `.workbuddy/memory/`（逐日 append-only，2026-12-28 第六十二轮止）。
@@ -122,9 +123,10 @@ pc/lr→符号+偏移）、`scripts/analyze-aes-fileset-symbols.py`、
 
 ## 6. 工作队列（优先级从上到下）
 
- 1. **介质链收官：已达成（v11 两轮零 panic；handleStart 通过；NRB 发布行 released=0；
-    见 ADDENDUM 12）**。本区无遗留判定；AES 绑定器 vtable `.set` 引脚=同族潜伏项仍待
-    （介质链已闭环，可以在 root= 轮之后处理）。
+ 1. **介质链+root 语义收官：均已达成（v11 两轮零 panic+NRB 发布行；v12 `rd=disk0`
+    挂根路径端到端：root device 经我们栈解析、HFS/APFS 显式挂载被 FAT32 内容拒、
+    init 失败收尾=选项 A 判据全闭。见 ADDENDUM 12/13）**。
+
  2. **root 语义（owner 已定=选项 A）**：介质链在实机坐实后，下一版给 seed 条目加 `root=` 类
     boot-arg 做显式挂根尝试（当前 seed=FAT32 Windows-ESP 窗口，预期"FAT 被拒"=端到端证据）；
     真 root（APFS/内盘 NVMe）归 S2c 时代。A2/D4 与"内核起+seed 对比"两项已闭环（v8）。

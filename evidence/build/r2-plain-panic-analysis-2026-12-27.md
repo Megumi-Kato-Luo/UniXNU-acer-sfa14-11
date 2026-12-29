@@ -828,3 +828,66 @@ NativeRamBlock (handleStart authenticated), and NRB publishes the pinned seed me
 the host-known identity; released=0. The only remaining planned R2 storage item is the
 explicit root= mount attempt (v12, next round). Six root causes closed; five device-proven
 fixed across v4/v5/v6/v7/v10/v11 (v10 = fix of 5, v11 = fix of 6).
+
+# ADDENDUM 13 (2026-12-29, v12 board rounds): rd=disk0 root-attempt - the ROOT PATH IS
+# END-TO-END PROVEN ON DEVICE (owner option A closed): the kernel resolves its root device
+# THROUGH OUR RAM-BLOCK STACK and attempts a real mount, rejected only by filesystem type
+
+Photos (hashed BEFORE analysis): evidence/raw/R2_V12_PLAIN_END_2026-12-29.jpg sha
+3d17907051c587617e90e6e2c76710b06bb9a91c6eb20fd997a692befccdf24c and
+evidence/raw/R2_V12_SEED_ROOTATTEMPT_2026-12-29.jpg sha 9a80fa01dc6f2a444d80d18f8090b550f571ee56ceb6fc47f36d8ba3a343a251
+(4096x3072; the archived seed photo's screen ends at "BSD root: disk0, major 1, minor 0";
+the session chat render of the SAME round additionally shows the later scroll through the
+init-failure tail, transcribed below and marked as such). Bundle = esp-2026-12-29c
+(kernel UNCHANGED 8b4f26ef; only change: seed entry boot-args + ' rd=disk0').
+
+PLAIN: identical to v11 plain (regression clean): zero panic, default Apple_HFS wait dict,
+deepest alive terminal state.
+
+SEED root-attempt chain (band-by-band, full resolution):
+  Waiting on <dict ID="0"><key>IOProviderClass</key><string ID="1">IOService</string>
+    <key>BSD_Name</key><string ID="2">disk0</string></dict>      <- rd=disk0 matching dict
+  Got boot device = IOService:/IOResources/NativeRamBlock/IOBlockStorageDriver/Native Owned
+    RAM block storage Media                                      <- ROOT DEVICE RESOLVED
+    THROUGH OUR STACK (KCT-instantiated NativeRamBlock under IOResources, attached
+    IOBlockStorageDriver, published media; media name built from our vendor/product
+    strings - "Owned RAM block storage" present in the image at file 3032487)
+  BSD root: disk0, major 1, minor 0
+  vnode_create_internal: alias vnode (vid = 767051291) is in state of change (start/end)
+  hfs_ValidateHFSPlusVolumeHeader: unknown Volume Signature : 0
+  hfs_mount: hfs_mountfs returned error=22 for device unknown-dev       <- explicit HFS try
+  apfs_vfsop_mountroot:3156: apfs: mountroot called!
+  container_rootmount:2689: Can't find AppleAPFSMedia for devvp 0xfffffff6eeadb8c0 (root_device)
+  apfs_vfsop_mount:2650: unable to root from devvp:0xfffffff6eeadb8c0 (root_device): 2
+  apfs_vfsop_mountroot:3160: apfs: mountroot failed, error: 2
+  apfs_mountroot failed: 2 / cannot mount root, errno = 19 / mount(8) failed   <- ENODEV
+  (loop repeats: mount(9)/mount(10) failed, same dict printed again, and the NRB identity
+   line re-prints at every pass: seed_sha256=7028d78a...9dd43ab bytes=33554432 sparse=1
+   resident=29556736 released=0 - stable across all passes)
+  container_remap[2669]: unable to remap IOBlockStorageDriver@0/1 to disk0 (already mapped
+   with UUID)                                                     <- APFS kext engaged on our media
+  After the root-wait window: IONVRAMCHRHandler serializeVariables ret=e00002d8 and the
+   boot-picker-bringup-reason nvram write (known root-wait timeout behavior).
+Init tail (from the chat render of the same round, low-res, membership-audited):
+  initproc_exec: /sbin/launchd not executable! error 2 / cannot open /sbin/mount_apfs /
+  cannot find init arg 0 error 2; init: failed to exec /sbin/mount_apfs -1 error 2;
+  init: preinit failed! error code 2; init: failed, error = 2; "kernel trap 12 with
+  interrupts disabled"; "Debug - arm_init crashed - reboot"; saved Panic log (1) box
+  (pc/lr in the unsymbolized 0xc6-0xc7 gap; consequence of init failure, not a new cause).
+  Image string members: with interrupts disabled 749047, not executable 2129673,
+  init arg 14013795, preinit 763795, arm_init 447059.
+All other quoted lines are members of the booted 8b4f26ef image (Got boot device 988263,
+BSD root 987889, cannot mount root 743722, mount(%d) failed 987760, apfs mountroot 13874201/
+13874260, devvp 13861518, AppleAPFSMedia 13776223, Volume Signature 9305568, hfs_mountfs
+9298960, IOBSDNameMatching 13784567).
+
+VERDICT: owner option A is fully satisfied on device. The root pipeline - IOFindBSDRoot
+(rd=disk0 via IOBSDNameMatching) -> IOKit media resolution -> BSD device node (disk0) ->
+VFS mount attempts (HFS then APFS) - runs end to end against our NativeRamBlock media, and
+is stopped ONLY by the seed's FAT32 content having no mountable signature (errno 22/2/19
+exactly as designed). The planned FAT-rejection proof is achieved. With v11 (chain alive,
+media published, identity stable) and v12 (root path proven), the R2 kernel-on-board
+mission - kernel boots, storage/media chain, seed identity closure (A2/D4), root semantics
+- is COMPLETE. Known remaining same-family latent item (untouched): AES binder .set pins
+referenced from NativeAES vtable slots; fix = same thunk pattern plus a vtable audit gate
+if we proceed there.

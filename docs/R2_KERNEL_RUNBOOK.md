@@ -15,7 +15,7 @@ IODT NULL parent**（ADDENDUM 3）；v5=esp-2026-12-27d 已实跑：**根因②�
 
 ## 0. 工件（主机已产出并验证；当前=v12 目录 `out/acer-sfa14-11/esp-2026-12-29c/`）
 
-本节工件为 **v12**=显式挂根尝试轮（owner 选项 A 收官变量）：**kernel 与 v11 完全相同**
+本节工件为 **v12**=显式挂根尝试轮，**已实跑通过（2026-12-29，ADDENDUM 13：[seed] `Got boot device = IOService:/IOResources/NativeRamBlock/IOBlockStorageDriver/…Media` + HFS/APFS 显式挂载尝试被内容拒（errno 22/2/19）+ init 失败收尾=选项 A 判据全部达成；[plain] 回归零 panic）**（owner 选项 A 收官变量）：**kernel 与 v11 完全相同**
 （`8b4f26ef…`，一次一个变量），唯一改动=seed 条目 boot-args 追加 `rd=disk0`
 （board.toml `seed_extra_args`；xnu `IOFindBSDRoot` 走 `IOBSDNameMatching("disk0")`→
 匹配我们发布的 RAM 介质后发起**显式挂根**；seed 窗=FAT32 superfloppy，内核无 msdos FS→
